@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  prepare-release:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve tag and version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          cat <<'EOF' > release-notes.md
+          ## 安装说明 / Installation Notes
+
+          - **macOS (Apple Silicon / Intel)**：下载对应架构的 `.dmg` 安装包。
+            > **未签名提示**：本开源版本暂未使用 Apple Developer ID 签名与公证。若首次打开提示“无法验证开发者”或“应用已损坏”，请将 `FairyTerminal.app` 拖入 `/Applications` 后在终端执行：
+            > ```sh
+            > xattr -cr /Applications/FairyTerminal.app
+            > ```
+            > 然后重新打开即可。
+          - **Windows**：下载 `-setup-*.exe` 安装包运行（如遇到 SmartScreen 提示，点击“更多信息” -> “仍要运行”）。
+          - **Debian / Ubuntu**：下载 `.deb` 包，执行 `sudo apt install ./fairyterminal_*.deb`。
+          - **Fedora / RHEL**：下载 `.rpm` 包，执行 `sudo dnf install ./fairyterminal-*.rpm`。
+          - **Linux 通用自更新版**：下载 `.tar.gz` 解压后运行其中的 `install.sh`（安装到 `~/.local`，支持应用内自动更新）。
+          EOF
+
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --draft --title "$TAG" --notes-file release-notes.md --generate-notes
+          fi
+
+  build:
+    needs: prepare-release
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-latest, platform: "darwin/arm64,darwin/amd64" }
+          - { name: Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64" }
+          - { name: Linux (Debian & Fedora), os: ubuntu-latest, platform: "linux/amd64,linux/arm64" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install NSIS for Windows installers
+        if: matrix.name == 'Windows' && runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y nsis
+      - name: Build and upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          go tool mygo build \
+            -version "${{ needs.prepare-release.outputs.version }}" \
+            -platform "${{ matrix.platform }}" \
+            -upload
+
+  publish:
+    needs: [prepare-release, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+        run: |
+          if [[ "$TAG" == *-* ]]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+          else
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          fi

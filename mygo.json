@@ -1,0 +1,17 @@
+{
+  "name": "FairyTerminal",
+  "identifier": "dev.fairyterminal.app",
+  "version": "0.1.0",
+  "copyright": "FairyTerminal — Co-authored by liuye1296 & Antigravity (AGY / Gemini)",
+  "out": "build",
+  "macos": {
+    "minimumSystemVersion": "13.0"
+  },
+  "linux": {
+    "formats": ["deb", "rpm"]
+  },
+  "updates": {
+    "publicKey": "YHf9W+aK+HlmwIgcCg8YmBVyB8FoqQiDRL75+2IuUZg=",
+    "github": "liuye1296/FairyTerminal"
+  }
+}
