@@ -1,5 +1,7 @@
 # FairyTerminal
 
+[English](README.md) | [简体中文](README_ZH.md)
+
 A replica of [Superlogical's Rex](https://www.superlogical.com/updates/public-testing-beginning)
 terminal, written in Go with [MyGo](https://mygo.egoist.dev)'s native UI and its
 terminal plugin (Ghostty's libghostty-vt). No webview, no cgo: one ~15 MB native app.
@@ -16,19 +18,18 @@ terminal plugin (Ghostty's libghostty-vt). No webview, no cgo: one ~15 MB native
 
 Prebuilt packages for **macOS**, **Windows**, **Debian/Ubuntu (`.deb`)**, and **Fedora/RHEL (`.rpm`)** are automatically built and published on [GitHub Releases](https://github.com/liuye1296/FairyTerminal/releases).
 
-### macOS (未签名提示 / Unsigned App Notice)
+### macOS (Unsigned App Notice)
 
 > [!IMPORTANT]
-> FairyTerminal is an open-source build without an Apple Developer ID signature or notarization.
-> 本开源版本目前**未使用 Apple 开发者证书签名与公证**，首次打开时 macOS Gatekeeper 可能会提示“无法验证开发者”或“应用已损坏，无法打开”。
+> FairyTerminal is an open-source build without an Apple Developer ID signature or notarization. On first launch, macOS Gatekeeper may report that the app cannot be verified or is damaged.
 
-将 `FairyTerminal.app` 拖入 `/Applications` 后，在终端执行以下命令即可正常打开：
+After dragging `FairyTerminal.app` into `/Applications`, run the following command in Terminal:
 
 ```sh
 xattr -cr /Applications/FairyTerminal.app
 ```
 
-也可以在“系统设置 -> 隐私与安全性”底部点击“仍要打开”。
+You can also click **Open Anyway** at the bottom of **System Settings -> Privacy & Security**.
 
 ### Windows
 
@@ -53,8 +54,8 @@ Extract `fairyterminal-<version>-linux-<arch>.tar.gz` and run `./install.sh` to 
 
 ## Auto Updates
 
-- In **Settings -> General -> Software Updates** (`设置 -> 通用 -> 软件更新`), you can toggle **Automatically check for updates once a day on startup** (enabled by default: checks once on the first launch each day).
-- You can also click **Check for Updates** (`检查新版本`) in Settings, the app menu, or the Command Palette at any time.
+- In **Settings -> General -> Software Updates**, you can toggle **Automatically check for updates once a day on startup** (enabled by default: checks once on the first launch each day).
+- You can also click **Check for Updates** in Settings, the app menu, or the Command Palette at any time.
 - macOS, Windows, and Linux `~/.local` installs support signed in-app delta updates and automatic relaunch; `.deb` / `.rpm` installs notify you of new releases and open the GitHub Releases page.
 
 ## What it does
@@ -99,7 +100,7 @@ Extract `fairyterminal-<version>-linux-<arch>.tar.gz` and run `./install.sh` to 
 
 ## Shortcuts
 
-| macOS | Windows, Linux | |
+| macOS | Windows, Linux | Action |
 |---|---|---|
 | ⌘T | Ctrl+Shift+T | New tab |
 | ⌘D / ⇧⌘D | Ctrl+Shift+D / Ctrl+Shift+E | Split right / down |
