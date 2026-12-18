@@ -35,10 +35,11 @@ func programVersion() string {
 
 // session is a pseudo-terminal of the server and its shell.
 type session struct {
-	id      string
-	shell   string
-	created time.Time
-	p       *pty
+	id        string
+	shell     string
+	created   time.Time
+	p         *pty
+	directRun bool
 
 	mu sync.Mutex
 	// vt is the session's screen, kept by the terminal emulator of the
@@ -111,8 +112,10 @@ func newSession(id string, o CreateOptions, notify func(string)) (*session, erro
 	}
 	s := &session{
 		notify: notify, id: id, shell: name, created: time.Now(), p: p,
-		clients: map[*attached]struct{}{},
-		cols:    cols, rows: rows, done: make(chan struct{}),
+		// 设置页只传入交互式 Shell 的路径，带参数的命令可以直接在主进程中执行脚本。
+		directRun: len(o.Command) > 1,
+		clients:   map[*attached]struct{}{},
+		cols:      cols, rows: rows, done: make(chan struct{}),
 	}
 	// The emulator's Conn reads nothing, and what it would answer programs
 	// is dropped: the windows' terminals answer them.
@@ -410,7 +413,7 @@ func (s *session) info() SessionInfo {
 	if fg <= 0 {
 		fg = in.PID
 	}
-	in.Idle = fg == in.PID
+	in.Idle = fg == in.PID && !s.directRun
 	// 回到 shell 提示符说明上报的程序已经退出，不再沿用它的上报表。
 	if in.Idle && s.program.Aware() {
 		s.program.Disarm()

@@ -1,8 +1,11 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -269,8 +272,9 @@ func TestLocalPetImportSettingsAndSwitchUI(t *testing.T) {
 
 	app := &App{settingsLocale: "zh-CN"}
 	view := newSettingsView(app)
-	if len(view.pets) != 1 || view.pets[0].id != "" {
-		t.Fatalf("未导入时应只有默认宠物，得到 %d 个", len(view.pets))
+	wantDefault := 1 + len(officialRemotePets)
+	if len(view.pets) != wantDefault || view.pets[0].id != "" {
+		t.Fatalf("未导入时应有默认宠物与官方在线宠物共 %d 个，得到 %d 个", wantDefault, len(view.pets))
 	}
 
 	// 导入无效目录应报错。
@@ -281,7 +285,7 @@ func TestLocalPetImportSettingsAndSwitchUI(t *testing.T) {
 
 	// 导入合法目录应成功并刷新列表，且不复制未引用的无关文件。
 	view.importPetFolder(petDir)
-	if view.petStatusError || len(view.pets) != 2 {
+	if view.petStatusError || len(view.pets) != wantDefault+1 {
 		t.Fatalf("合法目录导入失败：err=%v status=%q count=%d", view.petStatusError, view.petStatus, len(view.pets))
 	}
 	names, err := localPetNames()
@@ -330,5 +334,99 @@ func TestLocalPetImportSettingsAndSwitchUI(t *testing.T) {
 	selectedPetPack = missingPack
 	if activePetPack() != builtinPetPack() {
 		t.Fatalf("缺失宠物未回退到默认宠物：%v", activePetPack())
+	}
+}
+
+func makeTestPetZip(t *testing.T, name string) ([]byte, string) {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	manifest := fmt.Sprintf(`{
+		"name": %q,
+		"clips": {
+			"idle": "idle.webp",
+			"working": "working.webp",
+			"waiting": "waiting.webp",
+			"done": "done.webp",
+			"error": "error.webp",
+			"press": "press.webp",
+			"sleep": "sleep.webp"
+		}
+	}`, name)
+	w, err := zw.Create(petManifestFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte(manifest)); err != nil {
+		t.Fatal(err)
+	}
+	sampleWebp, err := petPreviewFiles.ReadFile("assets/pet/previews/claude.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, clip := range petClipNames {
+		fw, err := zw.Create(clip + ".webp")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fw.Write(sampleWebp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw := buf.Bytes()
+	return raw, fmt.Sprintf("%x", sha256.Sum256(raw))
+}
+
+func TestRemotePetClickDownloadsAndActivates(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("APPDATA", t.TempDir())
+	prevPrefs := prefs
+	prevSelected := selectedPetPack
+	prevDownloadFn := downloadRemotePetFn
+	prefs = settings{}
+	selectedPetPack = nil
+	t.Cleanup(func() {
+		prefs = prevPrefs
+		selectedPetPack = prevSelected
+		downloadRemotePetFn = prevDownloadFn
+	})
+
+	// 所有官方在线宠物预览图都应能正常解码。
+	for _, spec := range officialRemotePets {
+		img, err := spec.previewImage()
+		if err != nil || img.Bounds().Empty() {
+			t.Fatalf("官方宠物 %s 预览图加载失败：img=%v err=%v", spec.id, img, err)
+		}
+	}
+
+	zipBytes, sum := makeTestPetZip(t, "Claude 大小姐")
+	var downloadedID string
+	downloadRemotePetFn = func(spec remotePetSpec) error {
+		downloadedID = spec.id
+		spec.sha256 = sum
+		return installRemotePetArchive(spec, zipBytes)
+	}
+
+	app := &App{settingsLocale: "zh-CN"}
+	view := newSettingsView(app)
+	view.section = sectionPet
+	st := ui.NewTester(view.view, 700, 800)
+	if err := st.Click("Claude 大小姐"); err != nil {
+		t.Fatalf("点击在线宠物卡片失败：%v", err)
+	}
+
+	if downloadedID != "claude" {
+		t.Fatalf("应触发 claude 下载，实际=%q", downloadedID)
+	}
+	if view.petStatusError || prefs.Pet != "claude" || selectedPetPack == nil || selectedPetPack.id != "claude" {
+		t.Fatalf("下载后应自动启用 claude：err=%v status=%q prefs.Pet=%q pack=%v",
+			view.petStatusError, view.petStatus, prefs.Pet, selectedPetPack)
+	}
+	idx := slices.IndexFunc(view.pets, func(opt petOption) bool { return opt.id == "claude" })
+	if idx < 0 || view.pets[idx].remote != nil || view.pets[idx].pack == nil {
+		t.Fatalf("下载后 claude 卡片应切换为本地已安装状态：idx=%d", idx)
 	}
 }

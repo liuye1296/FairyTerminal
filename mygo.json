@@ -1,7 +1,7 @@
 {
   "name": "FairyTerminal",
   "identifier": "dev.fairyterminal.app",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "copyright": "FairyTerminal — Co-authored by liuye1296 & Antigravity (AGY / Gemini)",
   "out": "build",
   "macos": {
