@@ -66,7 +66,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS, os: macos-14, platform: "darwin/arm64" }
+          - { name: macOS, os: macos-15, platform: "darwin/arm64" }
           - { name: Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64" }
           - { name: Linux (Debian & Fedora), os: ubuntu-latest, platform: "linux/amd64,linux/arm64" }
     steps:
