@@ -191,18 +191,31 @@ func TestSessionProgramStatus(t *testing.T) {
 	}
 	defer os.RemoveAll(dir)
 	t.Setenv("GOREX_DIR", dir)
-	go Serve()
+	serverDone := make(chan error, 1)
+	go func() { serverDone <- Serve() }()
 	for i := 0; i < 100; i++ {
 		if _, err := os.Stat(filepath.Join(dir, "server.sock")); err == nil {
 			break
 		}
-		time.Sleep(20 * time.Millisecond)
+		select {
+		case err := <-serverDone:
+			t.Fatalf("会话服务启动失败：%v", err)
+		case <-time.After(20 * time.Millisecond):
+		}
 	}
 	c, err := Connect()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Shutdown()
+	defer func() {
+		if err := c.Shutdown(); err != nil {
+			t.Error(err)
+		}
+		c.Close()
+		if err := <-serverDone; err != nil {
+			t.Error(err)
+		}
+	}()
 	script := `printf '\033]7501;state=working:progress=40:app=omp\033\\'; sleep 5`
 	info, err := c.Create(CreateOptions{Command: []string{"/bin/sh", "-c", script}, Dir: "/tmp", Cols: 80, Rows: 24})
 	if err != nil {

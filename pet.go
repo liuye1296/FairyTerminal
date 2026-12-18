@@ -13,11 +13,11 @@ import (
 	"gorex/internal/applog"
 )
 
-// 宠物素材取自 dsh-pet（MIT，见 assets/pet/LICENSE）：鲸鱼女仆的动画经
+// 默认宠物素材取自 dsh-pet（MIT，见 assets/pet/deepseek/LICENSE）：鲸鱼女仆的动画经
 // ffmpeg 抽帧并原生裁成 336×328 的动画 WebP，随程序嵌入，按 OSC 7501 报告的程序
 // 状态切换播放。
 //
-//go:embed assets/pet/*.webp
+//go:embed assets/pet/deepseek/*.webp
 var petFiles embed.FS
 
 // 嵌入的动画 WebP 每个格子的像素尺寸。
@@ -139,13 +139,13 @@ func (c petClip) String() string {
 }
 
 var petClipFiles = [...]string{
-	clipIdle:    "assets/pet/idle.webp",
-	clipWorking: "assets/pet/working.webp",
-	clipWaiting: "assets/pet/waiting.webp",
-	clipDone:    "assets/pet/done.webp",
-	clipError:   "assets/pet/error.webp",
-	clipPress:   "assets/pet/press.webp",
-	clipSleep:   "assets/pet/sleep.webp",
+	clipIdle:    "assets/pet/deepseek/idle.webp",
+	clipWorking: "assets/pet/deepseek/working.webp",
+	clipWaiting: "assets/pet/deepseek/waiting.webp",
+	clipDone:    "assets/pet/deepseek/done.webp",
+	clipError:   "assets/pet/deepseek/error.webp",
+	clipPress:   "assets/pet/deepseek/press.webp",
+	clipSleep:   "assets/pet/deepseek/sleep.webp",
 }
 
 // petState 是她的心情与正在播放的动画。

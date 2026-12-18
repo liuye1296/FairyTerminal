@@ -270,16 +270,23 @@ func TestSettingsLocale(t *testing.T) {
 func TestThemeGalleryScroll(t *testing.T) {
 	isolateThemeHome(t)
 	v := newSettingsView(&App{settingsLocale: "en-US"})
+	v.themes[lightMode] = nil
 	for i := range 14 {
 		v.themes[lightMode] = append(v.themes[lightMode], themeOption{fmt.Sprintf("Theme %02d", i), lightTerm})
 	}
 	tt := ui.NewTester(v.view, 900, 800)
-	for range 4 {
+	if err := tt.Click(v.text.appearance); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.Find("Theme 09"); ok {
+		t.Fatal("翻页前不应显示后续预览")
+	}
+	for range 3 {
 		if err := tt.Click(v.text.nextThemes); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if rect, ok := tt.Find("Theme 05"); !ok || rect.W <= 0 || rect.H <= 0 {
+	if rect, ok := tt.Find("Theme 09"); !ok || rect.W <= 0 || rect.H <= 0 || rect.X+rect.W/2 >= 900 {
 		t.Fatalf("横向翻动后应显示后续预览，当前偏移为 %v", v.shelves[lightMode].X)
 	}
 }

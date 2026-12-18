@@ -12,54 +12,55 @@ import (
 type settingsStrings struct {
 	title, menu, general, generalInterface, windowLayout, themes, layout, terminal, themeSearch string
 	terminalBehavior                                                                            string
-	light, dark, active, lightDefault, darkDefault, noThemes                                   string
-	spring, summer, autumn, winter, prism, glass, adaptive                                     string
-	previousThemes, nextThemes, themeError                                                     string
-	importTheme, importButton, themeImported                                                   string
-	themeExists, themeInvalid, themeImportError, themeReadError                                string
-	terminalFont, shell, shellLabel, shellPlaceholder, shellInvalid                            string
-	fallbackFonts, fallbackHint, addFallback, removeFallback                                   string
-	fallbackLabel, fallbackPlaceholder, fallbackEmpty                                          string
-	family, familyLabel, size, sizeLabel                                                       string
-	showPaneTitle, showTitleBar, showPet, copyOnSelect, verticalTabs, displayError             string
-	pet, petSize, petHint, petIgnoreReduceMotion                                               string
-	petDefault, petList, importPet, petImported, petExists, petInvalid                         string
-	petImportError, petReadError, petError, previousPets, nextPets                             string
-	petActionIdle, petActionWorking, petActionWaiting, petActionDone                           string
-	petActionError, petActionPress, petActionSleep, petBack, petHide                           string
-	cursorStyle, cursorBlock, cursorUnderline, cursorBar                                       string
-	shortcuts, shortcutHint, shortcutSearch, shortcutChange, shortcutRecording                 string
-	shortcutReset, shortcutNone, shortcutSaved, shortcutError                                  string
-	shortcutResetAll, shortcutResetAllMessage, shortcutConfirm, shortcutCancel                 string
-	fontRange, save, invalidSize, saveError, saved                                             string
-	appearance, interfaceSize, interfaceSizeError, system, opacity                             string
-	appearanceError                                                                            string
-	background, blur, blurLabel, blurUnavailable, backgroundError                              string
-	openDirectory, openDirectoryError                                                          string
-	openConfig, openConfigError, editConfig                                                    string
-	split, renameTitle, splitUp, splitDown, splitLeft, splitRight, closePane                   string
-	tab, renameTabTitle, closeTab, newTab                                                      string
-	language, languageSystem, languageZh, languageEn                                           string
-	menuShell, menuEdit, menuView, menuTabs, menuWindow, menuMinimize, menuClose, menuCloseAll string
-	menuNewTab, menuNewWindow, menuSplitRight, menuSplitDown, menuClosePane                    string
-	menuCloseTab, menuRestart, menuEndAll, menuZoom, menuEqualize                              string
-	menuNextTab, menuPrevTab, menuRenameTab, menuPalette, menuGoToPane                         string
-	menuFocusLeft, menuFocusRight, menuFocusUp, menuFocusDown                                  string
-	menuGrowLeft, menuGrowRight, menuGrowUp, menuGrowDown                                      string
-	menuBigger, menuSmaller, menuActualSize, menuClear, menuClearScroll                        string
-	menuLight, menuDark, menuSystem, menuMoreOpaque, menuMoreClear                             string
-	menuShowTab, menuInspector, menuResetName, menuMoveLeft, menuMoveRight                     string
-	menuMoveUp, menuMoveDown, menuCloseOtherTabs                                               string
-	menuFocus, menuResize                                                                      string
-	menuReportLogs                                                                             string
-	reportTitle, reportSaved, reportDetail, reportFailed                                       string
-	menuDeveloper, logLevel                                                                    string
-	logLevelError, logLevelWarn, logLevelInfo, logLevelDebug                                   string
-	menuCheckUpdates, updates, updateCurrentVersion, autoCheckUpdates                          string
-	checkForUpdates, checkingUpdates, updateAvailableTitle, updateAvailableDetail              string
-	updateInstallNow, updateDownloadPage, updateLater                                          string
-	updateUpToDate, updateUpToDateTitle, updateDownloading, updateInstalling                   string
-	updateFailed, updateInstallFailed, updateErrorTitle, updateSettingError                    string
+	light, dark, active, lightDefault, darkDefault, noThemes                                    string
+	spring, summer, autumn, winter, prism, glass, adaptive                                      string
+	previousThemes, nextThemes, themeError                                                      string
+	importTheme, importButton, themeImported                                                    string
+	themeExists, themeInvalid, themeImportError, themeReadError                                 string
+	terminalFont, shell, shellLabel, shellPlaceholder, shellInvalid                             string
+	fallbackFonts, fallbackHint, addFallback, removeFallback                                    string
+	fallbackLabel, fallbackPlaceholder, fallbackEmpty                                           string
+	family, familyLabel, size, sizeLabel                                                        string
+	showPaneTitle, showTitleBar, showPet, copyOnSelect, verticalTabs, displayError              string
+	pet, petSize, petHint, petIgnoreReduceMotion                                                string
+	petDefault, petList, importPet, petImported, petExists, petInvalid                          string
+	petImportError, petReadError, petError, previousPets, nextPets                              string
+	downloadingPet, petDownloaded, petDownloadError                                             string
+	petActionIdle, petActionWorking, petActionWaiting, petActionDone                            string
+	petActionError, petActionPress, petActionSleep, petBack, petHide                            string
+	cursorStyle, cursorBlock, cursorUnderline, cursorBar                                        string
+	shortcuts, shortcutHint, shortcutSearch, shortcutChange, shortcutRecording                  string
+	shortcutReset, shortcutNone, shortcutSaved, shortcutError                                   string
+	shortcutResetAll, shortcutResetAllMessage, shortcutConfirm, shortcutCancel                  string
+	fontRange, save, invalidSize, saveError, saved                                              string
+	appearance, interfaceSize, interfaceSizeError, system, opacity                              string
+	appearanceError                                                                             string
+	background, blur, blurLabel, blurUnavailable, backgroundError                               string
+	openDirectory, openDirectoryError                                                           string
+	openConfig, openConfigError, editConfig                                                     string
+	split, renameTitle, splitUp, splitDown, splitLeft, splitRight, closePane                    string
+	tab, renameTabTitle, closeTab, newTab                                                       string
+	language, languageSystem, languageZh, languageEn                                            string
+	menuShell, menuEdit, menuView, menuTabs, menuWindow, menuMinimize, menuClose, menuCloseAll  string
+	menuNewTab, menuNewWindow, menuSplitRight, menuSplitDown, menuClosePane                     string
+	menuCloseTab, menuRestart, menuEndAll, menuZoom, menuEqualize                               string
+	menuNextTab, menuPrevTab, menuRenameTab, menuPalette, menuGoToPane                          string
+	menuFocusLeft, menuFocusRight, menuFocusUp, menuFocusDown                                   string
+	menuGrowLeft, menuGrowRight, menuGrowUp, menuGrowDown                                       string
+	menuBigger, menuSmaller, menuActualSize, menuClear, menuClearScroll                         string
+	menuLight, menuDark, menuSystem, menuMoreOpaque, menuMoreClear                              string
+	menuShowTab, menuInspector, menuResetName, menuMoveLeft, menuMoveRight                      string
+	menuMoveUp, menuMoveDown, menuCloseOtherTabs                                                string
+	menuFocus, menuResize                                                                       string
+	menuReportLogs                                                                              string
+	reportTitle, reportSaved, reportDetail, reportFailed                                        string
+	menuDeveloper, logLevel                                                                     string
+	logLevelError, logLevelWarn, logLevelInfo, logLevelDebug                                    string
+	menuCheckUpdates, updates, updateCurrentVersion, autoCheckUpdates                           string
+	checkForUpdates, checkingUpdates, updateAvailableTitle, updateAvailableDetail               string
+	updateInstallNow, updateDownloadPage, updateLater                                           string
+	updateUpToDate, updateUpToDateTitle, updateDownloading, updateInstalling                    string
+	updateFailed, updateInstallFailed, updateErrorTitle, updateSettingError                     string
 }
 
 // 界面文案放在 locales 目录的 JSON 文件里，键名与 settingsStrings 的

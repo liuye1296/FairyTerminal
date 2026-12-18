@@ -32,6 +32,7 @@ type themeOption struct {
 type petOption struct {
 	id       string
 	pack     *petPack
+	remote   *remotePetSpec
 	preview  *ui.Bitmap
 	previewW float32
 	previewH float32
@@ -50,6 +51,7 @@ type settingsView struct {
 	petStatus                   string
 	petStatusError              bool
 	importingPet                bool
+	downloadingPetID            string
 	query                       string
 	shell                       string
 	family                      string
@@ -116,6 +118,17 @@ func newPetOption(pack *petPack) petOption {
 	return opt
 }
 
+func newRemotePetOption(spec remotePetSpec) petOption {
+	s := spec
+	opt := petOption{id: spec.id, remote: &s}
+	if img, err := spec.previewImage(); err == nil {
+		b := img.Bounds()
+		opt.preview = ui.NewBitmap(img)
+		opt.previewW, opt.previewH = float32(b.Dx()), float32(b.Dy())
+	}
+	return opt
+}
+
 func (v *settingsView) reloadPets() {
 	v.pets = []petOption{newPetOption(builtinPetPack())}
 	names, err := localPetNames()
@@ -124,13 +137,32 @@ func (v *settingsView) reloadPets() {
 		v.petStatus, v.petStatusError = v.text.petReadError, true
 		return
 	}
+	localPacks := make(map[string]*petPack, len(names))
 	for _, name := range names {
 		pack, err := readLocalPet(name)
 		if err != nil {
 			applog.Warnf("跳过无效的本地宠物 %q：%v", name, err)
 			continue
 		}
-		v.pets = append(v.pets, newPetOption(pack))
+		localPacks[name] = pack
+	}
+	// 默认展示官方支持的在线宠物（已下载则直接走本地缓存，未下载则点击卡片按需下载）。
+	listed := make(map[string]bool, len(officialRemotePets))
+	for _, spec := range officialRemotePets {
+		listed[spec.id] = true
+		if pack, ok := localPacks[spec.id]; ok {
+			v.pets = append(v.pets, newPetOption(pack))
+		} else {
+			v.pets = append(v.pets, newRemotePetOption(spec))
+		}
+	}
+	for _, name := range names {
+		if listed[name] {
+			continue
+		}
+		if pack, ok := localPacks[name]; ok {
+			v.pets = append(v.pets, newPetOption(pack))
+		}
 	}
 }
 
@@ -441,7 +473,7 @@ func (v *settingsView) saveTerminalOptions(c *ui.Context) {
 func (v *settingsView) petSettings(c *ui.Context, k *colors) {
 	ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 		ui.Text(c, v.text.pet).FontSize(uiFontSize(24)).FontWeight(700).TextColor(k.text).Grow(1)
-		if ui.Button(c, v.text.importPet).Disabled(v.importingPet).Clicked() {
+		if ui.Button(c, v.text.importPet).Disabled(v.importingPet || v.downloadingPetID != "").Clicked() {
 			v.choosePetDirectory()
 		}
 	})
@@ -493,6 +525,9 @@ func (v *settingsView) petLabel(opt petOption) string {
 	}
 	if opt.pack != nil && opt.pack.name != "" {
 		return opt.pack.name
+	}
+	if opt.remote != nil && opt.remote.name != "" {
+		return opt.remote.name
 	}
 	return opt.id
 }
@@ -564,6 +599,19 @@ func (v *settingsView) petCard(c *ui.Context, k *colors, opt petOption) {
 						ui.Icon(c, icon("check")).Size(11, 11).TextColor(checkInk)
 					})
 				})
+			} else if opt.remote != nil {
+				if card.Hovered() {
+					preview.Border(1.5, accent)
+				}
+				badge := "↓"
+				if v.downloadingPetID == opt.id {
+					badge = "…"
+				}
+				preview.Children(func() {
+					ui.Box(c).Absolute().Top(7).Right(7).Size(17, 17).Radius(9).Background(k.hover).Border(1, k.panelBorder).Center().Children(func() {
+						ui.Text(c, badge).FontSize(uiFontSize(10)).FontWeight(700).TextColor(k.textMuted)
+					})
+				})
 			} else if card.Hovered() {
 				preview.Border(1.5, accent)
 			}
@@ -575,6 +623,13 @@ func (v *settingsView) petCard(c *ui.Context, k *colors, opt petOption) {
 		})
 	})
 	if card.Clicked() && !selected {
+		if opt.remote != nil {
+			if v.downloadingPetID == "" && !v.importingPet {
+				v.startRemotePetDownload(*opt.remote)
+			}
+			c.Invalidate()
+			return
+		}
 		v.petStatus, v.petStatusError = "", false
 		var pack *petPack
 		if opt.id != "" {
@@ -627,6 +682,44 @@ func (v *settingsView) importPetFolder(path string) {
 	v.petShelfScroll.X = 0
 	v.petStatus, v.petStatusError = fmt.Sprintf(v.text.petImported, name), false
 	v.reloadPets()
+}
+
+func (v *settingsView) startRemotePetDownload(spec remotePetSpec) {
+	v.downloadingPetID = spec.id
+	v.petStatus, v.petStatusError = fmt.Sprintf(v.text.downloadingPet, spec.name), false
+	finish := func(err error) {
+		v.downloadingPetID = ""
+		if err != nil && !errors.Is(err, os.ErrExist) {
+			applog.Errorf("下载宠物 %s 失败：%v", spec.id, err)
+			v.petStatus, v.petStatusError = v.text.petDownloadError, true
+			return
+		}
+		v.reloadPets()
+		pack, readErr := readLocalPet(spec.id)
+		if readErr != nil {
+			applog.Errorf("加载已下载宠物 %s 失败：%v", spec.id, readErr)
+			v.petStatus, v.petStatusError = v.text.petError, true
+			return
+		}
+		if setErr := v.app.setPetPack(spec.id, pack); setErr != nil {
+			applog.Errorf("启用已下载宠物 %s 失败：%v", spec.id, setErr)
+			v.petStatus, v.petStatusError = v.text.petError, true
+			return
+		}
+		v.petStatus, v.petStatusError = fmt.Sprintf(v.text.petDownloaded, spec.name), false
+	}
+	win := settingsWindow
+	if win == nil {
+		// 测试或无窗口环境下同步执行，便于单元测试直接验证完整流程。
+		finish(downloadRemotePetFn(spec))
+		return
+	}
+	go func() {
+		err := downloadRemotePetFn(spec)
+		win.Update(func() {
+			finish(err)
+		})
+	}()
 }
 
 // savePetIgnoreReduceMotion saves the switch, rolling it back on failure.
