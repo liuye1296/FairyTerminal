@@ -267,6 +267,13 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane) ui.Element {
 		Shadow(0, 6, 22, -2, shadow)
 	card.Transition(ui.ElementTransition{Colors: true, Duration: 160 * time.Millisecond})
 	hovered := card.Hovered()
+	// 点击内边距会清空键盘焦点，即使窗格已经高亮也要重新聚焦。
+	if (card.Pressed() || card.Clicked()) && !card.FocusWithin() {
+		if t.Focus != p {
+			t.setFocus(p)
+		}
+		a.focusReq = p
+	}
 	p.terminalBounds = ui.Rect{}
 	card.Children(func() {
 		if !prefs.HidePaneTitle {
@@ -293,10 +300,6 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane) ui.Element {
 		})
 	})
 	p.bounds = card.Bounds()
-	if card.Pressed() && t.Focus != p {
-		t.setFocus(p)
-		a.focusReq = p
-	}
 	return card
 }
 
