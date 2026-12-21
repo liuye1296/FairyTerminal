@@ -1,4 +1,11 @@
 {
+  "confirmClose": "Confirm closing with running programs",
+  "confirmAny": "Any tab",
+  "confirmLast": "Last tab only",
+  "confirmNever": "Never",
+  "closeWarning": "Closing will stop these programs. Unsaved work may be lost.",
+  "closeAction": "Close Anyway",
+  "closeUnknown": "Unknown program status",
   "active": "Active appearance",
   "adaptive": "Adaptive",
   "appearance": "Appearance",

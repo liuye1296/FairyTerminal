@@ -10,6 +10,8 @@ import (
 )
 
 type settingsStrings struct {
+	confirmClose, confirmAny, confirmLast, confirmNever                                         string
+	closeWarning, closeAction, closeUnknown                                                     string
 	title, menu, general, generalInterface, windowLayout, themes, layout, terminal, themeSearch string
 	terminalBehavior                                                                            string
 	light, dark, active, lightDefault, darkDefault, noThemes                                    string

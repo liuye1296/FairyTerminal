@@ -107,6 +107,7 @@ type App struct {
 	saveDue      bool
 	lastSave     time.Time
 	quitting     bool
+	closePending bool
 	focusedWin   bool
 	lastSnapshot string
 	title        string
@@ -270,7 +271,7 @@ func (a *App) attach(p *Pane, cols, rows int) {
 		OnExit: func(int) {
 			update(func() {
 				if !p.closed && !a.quitting {
-					a.closePane(p)
+					a.closePaneNow(p)
 				}
 			})
 		},
@@ -377,8 +378,7 @@ func (a *App) splitPane(p *Pane, vertical, before bool) {
 	a.changed()
 }
 
-// closePane closes a pane and ends its session.
-func (a *App) closePane(p *Pane) {
+func (a *App) closePaneNow(p *Pane) {
 	if p.closed {
 		return
 	}
@@ -460,8 +460,7 @@ func (a *App) removeTab(t *Tab) {
 	a.changed()
 }
 
-// closeTab closes a tab and ends the sessions of its panes.
-func (a *App) closeTab(t *Tab) {
+func (a *App) closeTabNow(t *Tab) {
 	for _, p := range t.panes() {
 		p.closed = true
 		if p.term != nil {
