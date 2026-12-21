@@ -26,7 +26,8 @@ var (
 
 // settings 保存用户的界面和终端设置。
 type settings struct {
-	Appearance string `json:"appearance,omitempty"`
+	ConfirmClose string `json:"confirmClose,omitempty"`
+	Appearance   string `json:"appearance,omitempty"`
 	// InterfaceSize 是界面字号（像素），空表示根据系统选择默认值。
 	InterfaceSize float32 `json:"interfaceSize,omitempty"`
 	Theme         string  `json:"theme,omitempty"` // 读取旧版浅色和深色共用的主题。

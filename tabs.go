@@ -272,11 +272,8 @@ func (a *App) tabMenu(m *ui.Menu, t *Tab) {
 	}
 	if m.Item(text.menuCloseOtherTabs).Disabled(len(a.tabs) < 2).Chosen() {
 		a.laterService(func() {
-			for _, o := range slices.Clone(a.tabs) {
-				if o != t {
-					a.closeTab(o)
-				}
-			}
+			others := slices.DeleteFunc(slices.Clone(a.tabs), func(o *Tab) bool { return o == t })
+			a.closeTabs(others...)
 		})
 	}
 }

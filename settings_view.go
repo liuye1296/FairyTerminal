@@ -332,6 +332,24 @@ func (v *settingsView) showGeneral(c *ui.Context, k *colors) {
 						}
 					}
 				})
+				ui.Box(c).Height(1).Background(k.panelBorder)
+				ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+					ui.Text(c, v.text.confirmClose).FontSize(uiFontSize(13)).TextColor(k.text).Grow(1)
+					labels := []string{v.text.confirmAny, v.text.confirmLast, v.text.confirmNever}
+					selected := labels[max(0, slices.Index(closeModes, prefs.ConfirmClose))]
+					if ui.Select(c, &selected, labels).Label(v.text.confirmClose).Width(160).Changed() {
+						if i := slices.Index(labels, selected); i >= 0 {
+							next := prefs
+							next.ConfirmClose = closeModes[i]
+							v.generalStatus, v.generalError = "", false
+							if err := saveSettings(next); err != nil {
+								applog.Errorf("保存关闭确认设置失败：%v", err)
+								v.generalStatus, v.generalError = v.text.displayError, true
+							}
+							c.Invalidate()
+						}
+					}
+				})
 				if v.generalStatus != "" {
 					color := k.textMuted
 					if v.generalError {

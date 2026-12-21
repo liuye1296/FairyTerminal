@@ -1,4 +1,11 @@
 {
+  "confirmClose": "有程序运行时确认关闭",
+  "confirmAny": "任何标签",
+  "confirmLast": "仅最后一个标签",
+  "confirmNever": "不提示",
+  "closeWarning": "关闭将终止以下程序，未保存的内容可能丢失。",
+  "closeAction": "仍然关闭",
+  "closeUnknown": "无法确认程序状态",
   "active": "当前外观",
   "adaptive": "随影",
   "appearance": "外观",
