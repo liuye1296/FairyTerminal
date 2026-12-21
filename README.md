@@ -1,5 +1,7 @@
 # FairyTerminal
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 [English](README.md) | [简体中文](README_ZH.md)
 
 A replica of [Superlogical's Rex](https://www.superlogical.com/updates/public-testing-beginning)
@@ -137,3 +139,7 @@ go run ./tools/mkicon  # redraw resources/icon.png
 - Icons: [Lucide](https://lucide.dev) (ISC) and [Simple Icons](https://simpleicons.org) (CC0).
 - Font: [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (OFL).
 - Pet animations: [dsh-pet](https://github.com/PC2005-cloud/dsh-pet) (MIT).
+
+## License
+
+Licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`LicenseRef-MITNC-1.0`).

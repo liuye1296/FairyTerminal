@@ -1,5 +1,7 @@
 # FairyTerminal
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 [English](README.md) | [简体中文](README_ZH.md)
 
 一款致敬 [Superlogical Rex](https://www.superlogical.com/updates/public-testing-beginning) 的原生跨平台终端，使用 Go 与 [MyGo](https://mygo.egoist.dev) 原生界面框架及其终端插件（基于 Ghostty 的 `libghostty-vt`）构建。无需 WebView、无需 CGO，单个安装包约 15 MB。
@@ -106,3 +108,7 @@ go run ./tools/mkicon  # 重新生成 resources/icon.png
 - 图标素材：[Lucide](https://lucide.dev) (ISC) 与 [Simple Icons](https://simpleicons.org) (CC0)。
 - 内置字体：[JetBrains Mono](https://www.jetbrains.com/lp/mono/) (OFL)。
 - 桌宠素材：[dsh-pet](https://github.com/PC2005-cloud/dsh-pet) (MIT)。
+
+## 许可协议
+
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（`LicenseRef-MITNC-1.0`）许可协议。
