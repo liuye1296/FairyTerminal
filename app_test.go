@@ -218,6 +218,36 @@ func TestConfiguredShellStartsNewPane(t *testing.T) {
 	}
 }
 
+func TestPaneEdgeKeepsKeyboardFocus(t *testing.T) {
+	a, tt := newTestApp(t)
+	p := a.tab().Focus
+	waitFor(t, tt, "终端提示符", func() bool {
+		return p.term != nil && strings.Contains(p.term.Text(), testShell.prompt)
+	})
+	r := p.terminalBounds
+	if r.X-2 <= p.bounds.X || r.H <= 0 {
+		t.Fatal("窗格左侧没有可点击的内边距")
+	}
+	tt.ClickAt(r.X-2, r.Y+r.H/2)
+	tt.Type("edgeinput")
+	waitFor(t, tt, "点击窗格左侧空白后直接输入", func() bool {
+		return strings.Contains(p.term.Text(), "edgeinput")
+	})
+
+	a.split(false)
+	tt.Frame()
+	tt.Frame()
+	if a.tab().Focus == p {
+		t.Fatal("分屏后应选中新窗格")
+	}
+	r = p.terminalBounds
+	tt.ClickAt(r.X+r.W/2, r.Y+r.H+2)
+	tt.Type("backinput")
+	waitFor(t, tt, "点击原窗格底部空白后切回并输入", func() bool {
+		return a.tab().Focus == p && strings.Contains(p.term.Text(), "backinput")
+	})
+}
+
 func TestPanesAndTabs(t *testing.T) {
 	a, tt := newTestApp(t)
 	tab := a.tab()
