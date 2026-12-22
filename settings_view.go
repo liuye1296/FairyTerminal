@@ -65,7 +65,7 @@ type settingsView struct {
 	backgroundOpacity           float64
 	backgroundBlur              float64
 	backgroundStatus            string
-	showPaneTitle, showTitleBar bool
+	showPaneTitle, showTitleBar barMode
 	copyOnSelect, verticalTabs  bool
 	autoCheckUpdates            bool
 	updateSettingErr            bool
@@ -92,8 +92,8 @@ func newSettingsView(a *App) *settingsView {
 		size:                  float64(termFont.Size),
 		backgroundOpacity:     math.Round(float64(opacity()) * 100),
 		backgroundBlur:        float64(blur()),
-		showPaneTitle:         !prefs.HidePaneTitle,
-		showTitleBar:          !prefs.HideTitleBar,
+		showPaneTitle:         prefs.PaneTitleMode,
+		showTitleBar:          prefs.TitleBarMode,
 		copyOnSelect:          prefs.CopyOnSelect,
 		verticalTabs:          prefs.VerticalTabs,
 		autoCheckUpdates:      autoCheckUpdatesEnabled(),
@@ -452,9 +452,9 @@ func (v *settingsView) showLayoutSettings(c *ui.Context, k *colors) {
 	ui.Column(c).FillWidth().Padding(11, themeShelfInset, 13).Gap(9).Radius(13).
 		Background(k.hover).Border(1, k.panelBorder).Children(func() {
 		ui.Text(c, v.text.windowLayout).FontSize(uiFontSize(15)).FontWeight(700).TextColor(k.text)
-		titleBarChanged := v.displayToggle(c, k, v.text.showTitleBar, &v.showTitleBar)
+		titleBarChanged := v.barSelect(c, k, v.text.showTitleBar, &v.showTitleBar)
 		verticalTabsChanged := v.displayToggle(c, k, v.text.verticalTabs, &v.verticalTabs)
-		paneTitleChanged := v.displayToggle(c, k, v.text.showPaneTitle, &v.showPaneTitle)
+		paneTitleChanged := v.barSelect(c, k, v.text.showPaneTitle, &v.showPaneTitle)
 		if titleBarChanged || verticalTabsChanged || paneTitleChanged {
 			v.saveTerminalOptions(c)
 		}
@@ -462,6 +462,22 @@ func (v *settingsView) showLayoutSettings(c *ui.Context, k *colors) {
 			ui.Text(c, v.text.displayError).FontSize(uiFontSize(12)).TextColor(k.attention)
 		}
 	})
+}
+
+func (v *settingsView) barSelect(c *ui.Context, k *colors, label string, mode *barMode) bool {
+	labels := []string{v.text.barAlways, v.text.barHover, v.text.barHidden}
+	selected := labels[max(0, slices.Index(barModes, *mode))]
+	changed := false
+	ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
+		ui.Text(c, label).FontSize(uiFontSize(13)).TextColor(k.text).Grow(1)
+		if ui.Select(c, &selected, labels).Label(label).Width(160).Changed() {
+			if i := slices.Index(labels, selected); i >= 0 {
+				*mode = barModes[i]
+				changed = true
+			}
+		}
+	})
+	return changed
 }
 
 // displayToggle draws a labeled switch, returning whether it changed.
@@ -481,7 +497,7 @@ func (v *settingsView) saveTerminalOptions(c *ui.Context) {
 	v.displayError = err != nil
 	if err != nil {
 		applog.Errorf("保存终端显示设置失败：%v", err)
-		v.showPaneTitle, v.showTitleBar = !prefs.HidePaneTitle, !prefs.HideTitleBar
+		v.showPaneTitle, v.showTitleBar = prefs.PaneTitleMode, prefs.TitleBarMode
 		v.copyOnSelect, v.verticalTabs = prefs.CopyOnSelect, prefs.VerticalTabs
 	}
 	c.Invalidate()

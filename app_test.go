@@ -78,9 +78,9 @@ func TestTerminalMenuUsesClickedPane(t *testing.T) {
 	if groups := a.terminalMenuItems(left.bounds.X+10, left.bounds.Y+10); len(groups) != 0 {
 		t.Fatal("窗格标题区域不应附加终端菜单项")
 	}
-	previous, startY := prefs.HidePaneTitle, left.terminalBounds.Y
-	t.Cleanup(func() { prefs.HidePaneTitle = previous })
-	prefs.HidePaneTitle = true
+	previous, startY := prefs.PaneTitleMode, left.terminalBounds.Y
+	t.Cleanup(func() { prefs.PaneTitleMode = previous })
+	prefs.PaneTitleMode = barHidden
 	tt.Frame()
 	if moved := startY - left.terminalBounds.Y; moved < headerMinH {
 		t.Fatalf("隐藏窗格标题栏后，终端正文仅上移 %v 点", moved)
@@ -578,5 +578,55 @@ func TestPaletteScrolls(t *testing.T) {
 	tt.Frame()
 	if r, _ := tt.Find("shell01"); r.H == 0 {
 		t.Error("the keys chose a row out of sight")
+	}
+}
+
+func TestHoverBars(t *testing.T) {
+	old := prefs
+	t.Cleanup(func() { prefs = old })
+	prefs.TitleBarMode, prefs.PaneTitleMode = barHover, barHover
+	a, tt := newTestApp(t)
+	left := a.tab().Focus
+	a.split(false)
+	tt.Frame()
+	right := a.tab().Focus
+	before, term := left.terminalBounds, left.term
+	if tt.HasText("Command Palette") || tt.HasText("Close Pane") {
+		t.Fatal("悬停前应收起两栏")
+	}
+	tt.Move(200, 2)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("Command Palette") || tt.HasText("Close Pane") {
+		t.Fatal("窗口上边缘应仅展开窗口顶栏")
+	}
+	tt.Move(200, 25)
+	tt.Advance(time.Second)
+	if !tt.HasText("Command Palette") || left.headerHover.open {
+		t.Fatal("鼠标进入顶栏后应保持展开且不穿透到窗格")
+	}
+	tt.Move(200, 200)
+	tt.Advance(250 * time.Millisecond)
+	if !tt.HasText("Command Palette") {
+		t.Fatal("移出后应延时收起")
+	}
+	tt.Advance(300 * time.Millisecond)
+	if tt.HasText("Command Palette") {
+		t.Fatal("窗口顶栏未收起")
+	}
+	tt.Move(left.bounds.X+80, left.bounds.Y+3)
+	tt.Advance(200 * time.Millisecond)
+	if !left.headerHover.open || right.headerHover.open || !tt.HasText("Close Pane") {
+		t.Fatalf("应仅展开左侧窗格标题栏，左 %v，右 %v", left.headerHover, right.headerHover)
+	}
+	if left.terminalBounds != before || left.term != term {
+		t.Fatal("浮层改变了终端尺寸或连接")
+	}
+	if a.terminalMenuPane(left.bounds.X+80, left.bounds.Y+15) != nil {
+		t.Fatal("浮层不应触发终端菜单")
+	}
+	tt.Move(right.bounds.X+80, right.bounds.Y+3)
+	tt.Advance(550 * time.Millisecond)
+	if left.headerHover.open || !right.headerHover.open {
+		t.Fatal("悬停应跟随窗格切换")
 	}
 }

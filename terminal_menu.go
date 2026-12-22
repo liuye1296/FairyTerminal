@@ -13,11 +13,11 @@ import (
 
 func (a *App) terminalMenuPane(x, y float32) *Pane {
 	tab := a.tab()
-	if tab == nil || a.paletteOpen || a.hostOpen {
+	if tab == nil || a.titleHover.bounds.Contains(x, y) || a.paletteOpen || a.hostOpen {
 		return nil
 	}
 	for _, pane := range tab.panes() {
-		if !pane.closed && (tab.Zoom == nil || tab.Zoom == pane) && pane.terminalBounds.Contains(x, y) {
+		if !pane.closed && (tab.Zoom == nil || tab.Zoom == pane) && !pane.headerHover.bounds.Contains(x, y) && pane.terminalBounds.Contains(x, y) {
 			return pane
 		}
 	}

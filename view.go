@@ -25,7 +25,7 @@ func (a *App) view(c *ui.Context) {
 	// 根节点不画不透明底色，否则会把透明窗口挡住。
 	c.Root().Background(ui.Transparent)
 	ui.Column(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, k) }).Children(func() {
-		if a.hideTitleBar {
+		if prefs.TitleBarMode != barAlways {
 			// 顶栏隐藏后，在窗格上方留出可拖动窗口的区域。
 			ui.Box(c).FillWidth().Height(gap).Shrink(0).DragWindow()
 		} else {
@@ -47,6 +47,8 @@ func (a *App) view(c *ui.Context) {
 				}
 			})
 		}
+		shown := a.titleHover.draw(c, k, prefs.TitleBarMode, titleH, func() { a.titleBar(c, k) })
+		a.syncWindowButtons(!shown)
 	})
 	if a.err != "" {
 		a.errorBanner(c, k)
@@ -68,9 +70,51 @@ func (a *App) view(c *ui.Context) {
 	}
 }
 
-// ownControls tells that the title bar draws the window's controls: on
-// Windows, whose own would look like none of the rest of it.
-var ownControls = runtime.GOOS == "windows"
+// 每个窗格独立计时。浮层不参与布局，展开时终端行数保持不变。
+type hoverBar struct {
+	open     bool
+	deadline time.Time
+	bounds   ui.Rect
+}
+
+func (b *hoverBar) draw(c *ui.Context, k *colors, mode barMode, minHeight float32, draw func()) bool {
+	if mode != barHover {
+		*b = hoverBar{}
+		return mode == barAlways
+	}
+	edge := ui.Column(c).Key("hover-bar").Absolute().Top(0).Left(0).Right(0).MinHeight(5).Clip()
+	if edge.Hovered() {
+		b.open = true
+		b.deadline = time.Time{}
+	} else if b.open {
+		if b.deadline.IsZero() {
+			b.deadline = c.Now().Add(300 * time.Millisecond)
+		}
+		if wait := b.deadline.Sub(c.Now()); wait > 0 {
+			c.After(wait)
+		} else {
+			b.open = false
+		}
+	}
+	var target float32
+	if b.open {
+		target = 1
+	}
+	progress := edge.Animate("slide", target, 150*time.Millisecond)
+	b.bounds = ui.Rect{}
+	if progress > 0 {
+		edge.Children(func() {
+			panel := ui.Column(c).FillWidth().Background(k.panel.Alpha(1))
+			height := max(minHeight, panel.Bounds().H)
+			panel.Top((progress - 1) * height).Children(draw)
+			b.bounds = panel.Bounds()
+		})
+	}
+	return progress == 1
+}
+
+// 苹果系统保留原生按钮，其他桌面平台由顶栏绘制按钮以同步显隐。
+const ownControls = runtime.GOOS == "windows" || runtime.GOOS == "linux"
 
 // titleBar draws the title bar under the window's controls: the host,
 // the tabs, and the buttons of the command palette and a new tab.
@@ -276,7 +320,7 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane) ui.Element {
 	}
 	p.terminalBounds = ui.Rect{}
 	card.Children(func() {
-		if !prefs.HidePaneTitle {
+		if prefs.PaneTitleMode == barAlways {
 			a.paneHeader(c, k, t, p, focused, hovered)
 		}
 		body := ui.Box(c).Grow(1).MinHeight(0).Padding(0, 5, 6, 5)
@@ -298,6 +342,7 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane) ui.Element {
 				p.attention = false
 			}
 		})
+		p.headerHover.draw(c, k, prefs.PaneTitleMode, headerMinH, func() { a.paneHeader(c, k, t, p, focused, hovered) })
 	})
 	p.bounds = card.Bounds()
 	return card
