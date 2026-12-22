@@ -166,6 +166,10 @@ func decodeSavedWindows(raw []byte) savedWindows {
 	}
 	var doc savedWindows
 	if json.Unmarshal(raw, &doc) == nil && doc.Windows != nil {
+		// 旧版本关闭最后一个标签时可能留下空窗口。
+		doc.Windows = slices.DeleteFunc(doc.Windows, func(w savedWindow) bool {
+			return len(w.Layout.Tabs) == 0
+		})
 		return doc
 	}
 	var old savedLayout
