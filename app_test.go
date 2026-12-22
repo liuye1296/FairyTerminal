@@ -613,7 +613,24 @@ func TestHoverBars(t *testing.T) {
 	if tt.HasText("Command Palette") {
 		t.Fatal("窗口顶栏未收起")
 	}
-	tt.Move(left.bounds.X+80, left.bounds.Y+3)
+	tt.Move(200, 6)
+	tt.Advance(200 * time.Millisecond)
+	if tt.HasText("Command Palette") {
+		t.Fatal("窗口顶栏触发范围应保持为顶部 5 像素")
+	}
+	tt.Move(left.bounds.X+80, left.bounds.Y+17)
+	tt.Advance(200 * time.Millisecond)
+	if left.headerHover.open {
+		t.Fatal("距窗格顶部 17 像素不应触发标题栏")
+	}
+	tt.Press(left.bounds.X+120, left.bounds.Y+45)
+	tt.Move(left.bounds.X+80, left.bounds.Y+10)
+	tt.Advance(200 * time.Millisecond)
+	if left.headerHover.open {
+		t.Fatal("按住鼠标向上拖选时不应展开窗格标题栏")
+	}
+	tt.Release(left.bounds.X+80, left.bounds.Y+10)
+	tt.Move(left.bounds.X+80, left.bounds.Y+15)
 	tt.Advance(200 * time.Millisecond)
 	if !left.headerHover.open || right.headerHover.open || !tt.HasText("Close Pane") {
 		t.Fatalf("应仅展开左侧窗格标题栏，左 %v，右 %v", left.headerHover, right.headerHover)
@@ -624,7 +641,7 @@ func TestHoverBars(t *testing.T) {
 	if a.terminalMenuPane(left.bounds.X+80, left.bounds.Y+15) != nil {
 		t.Fatal("浮层不应触发终端菜单")
 	}
-	tt.Move(right.bounds.X+80, right.bounds.Y+3)
+	tt.Move(right.bounds.X+80, right.bounds.Y+10)
 	tt.Advance(550 * time.Millisecond)
 	if left.headerHover.open || !right.headerHover.open {
 		t.Fatal("悬停应跟随窗格切换")

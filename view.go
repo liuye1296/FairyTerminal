@@ -47,7 +47,7 @@ func (a *App) view(c *ui.Context) {
 				}
 			})
 		}
-		shown := a.titleHover.draw(c, k, prefs.TitleBarMode, titleH, func() { a.titleBar(c, k) })
+		shown := a.titleHover.draw(c, k, prefs.TitleBarMode, 5, titleH, func() { a.titleBar(c, k) })
 		a.syncWindowButtons(!shown)
 	})
 	if a.err != "" {
@@ -77,12 +77,12 @@ type hoverBar struct {
 	bounds   ui.Rect
 }
 
-func (b *hoverBar) draw(c *ui.Context, k *colors, mode barMode, minHeight float32, draw func()) bool {
+func (b *hoverBar) draw(c *ui.Context, k *colors, mode barMode, triggerHeight, minHeight float32, draw func()) bool {
 	if mode != barHover {
 		*b = hoverBar{}
 		return mode == barAlways
 	}
-	edge := ui.Column(c).Key("hover-bar").Absolute().Top(0).Left(0).Right(0).MinHeight(5).Clip()
+	edge := ui.Column(c).Key("hover-bar").Absolute().Top(0).Left(0).Right(0).MinHeight(triggerHeight).Clip()
 	if edge.Hovered() {
 		b.open = true
 		b.deadline = time.Time{}
@@ -342,7 +342,7 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane) ui.Element {
 				p.attention = false
 			}
 		})
-		p.headerHover.draw(c, k, prefs.PaneTitleMode, headerMinH, func() { a.paneHeader(c, k, t, p, focused, hovered) })
+		p.headerHover.draw(c, k, prefs.PaneTitleMode, 16, headerMinH, func() { a.paneHeader(c, k, t, p, focused, hovered) })
 	})
 	p.bounds = card.Bounds()
 	return card
