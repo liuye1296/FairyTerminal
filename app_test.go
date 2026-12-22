@@ -647,3 +647,31 @@ func TestHoverBars(t *testing.T) {
 		t.Fatal("悬停应跟随窗格切换")
 	}
 }
+
+func TestHoverBarBackground(t *testing.T) {
+	for _, tc := range []struct{ height, gap, trigger float32 }{
+		{titleH, gap, 5}, {headerMinH, 0, 32},
+	} {
+		var bar hoverBar
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.Root().Background(ui.Transparent)
+			ui.Column(c).Fill().Background(ui.RGBA(32, 64, 96, 0.4)).Children(func() {
+				ui.Box(c).Height(tc.gap)
+				content := ui.Box(c).Grow(1).FillWidth().Background(ui.Hex("#ff0000"))
+				bar.draw(c, content, barHover, tc.trigger, tc.height, tc.gap, func() {
+					ui.Box(c).Height(tc.height)
+				})
+			})
+		}, 120, 100)
+		before := tt.Image().RGBAAt(60, 50)
+		tt.Move(60, 2)
+		tt.Advance(200 * time.Millisecond)
+		img := tt.Image()
+		if got := img.RGBAAt(60, int(tc.height)-1); got.A < 100 || got.A > 104 || got.R >= got.B {
+			t.Fatalf("高度 %v 的悬停栏应透出原背景且不叠加正文，实际为 %v", tc.height, got)
+		}
+		if got := img.RGBAAt(60, int(tc.height)); got != before {
+			t.Fatalf("标题栏下方的正文不应被裁掉，得到 %v，期望 %v", got, before)
+		}
+	}
+}

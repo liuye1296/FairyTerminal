@@ -31,8 +31,9 @@ func (a *App) view(c *ui.Context) {
 		} else {
 			a.titleBar(c, k)
 		}
+		var content ui.Element
 		if prefs.VerticalTabs && !a.verticalTabsHidden {
-			ui.Row(c).Grow(1).MinHeight(0).Padding(0, gap, gap, gap).Gap(gap).AlignItems(ui.Stretch).Children(func() {
+			content = ui.Row(c).Grow(1).MinHeight(0).Padding(0, gap, gap, gap).Gap(gap).AlignItems(ui.Stretch).Children(func() {
 				a.verticalTabBar(c, k)
 				ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
 					if t := a.tab(); t != nil {
@@ -41,13 +42,13 @@ func (a *App) view(c *ui.Context) {
 				})
 			})
 		} else {
-			ui.Column(c).Grow(1).MinHeight(0).Padding(0, gap, gap, gap).Children(func() {
+			content = ui.Column(c).Grow(1).MinHeight(0).Padding(0, gap, gap, gap).Children(func() {
 				if t := a.tab(); t != nil {
 					a.tabContent(c, k, t)
 				}
 			})
 		}
-		shown := a.titleHover.draw(c, k, prefs.TitleBarMode, 5, titleH, func() { a.titleBar(c, k) })
+		shown := a.titleHover.draw(c, content, prefs.TitleBarMode, 5, titleH, gap, func() { a.titleBar(c, k) })
 		a.syncWindowButtons(!shown)
 	})
 	if a.err != "" {
@@ -77,7 +78,7 @@ type hoverBar struct {
 	bounds   ui.Rect
 }
 
-func (b *hoverBar) draw(c *ui.Context, k *colors, mode barMode, triggerHeight, minHeight float32, draw func()) bool {
+func (b *hoverBar) draw(c *ui.Context, content ui.Element, mode barMode, triggerHeight, minHeight, topGap float32, draw func()) bool {
 	if mode != barHover {
 		*b = hoverBar{}
 		return mode == barAlways
@@ -104,8 +105,12 @@ func (b *hoverBar) draw(c *ui.Context, k *colors, mode barMode, triggerHeight, m
 	b.bounds = ui.Rect{}
 	if progress > 0 {
 		edge.Children(func() {
-			panel := ui.Column(c).FillWidth().Background(k.panel.Alpha(1))
+			panel := ui.Column(c).FillWidth()
 			height := max(minHeight, panel.Bounds().H)
+			// 沿用原有窗口或窗格背景，只裁掉标题栏覆盖的内容，避免文字重叠。
+			if covered := progress*height - topGap; covered > 0 {
+				content.ClipInset(covered, 0, 0, 0, 0)
+			}
 			panel.Top((progress - 1) * height).Children(draw)
 			b.bounds = panel.Bounds()
 		})
@@ -342,7 +347,7 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane) ui.Element {
 				p.attention = false
 			}
 		})
-		p.headerHover.draw(c, k, prefs.PaneTitleMode, 32, headerMinH, func() { a.paneHeader(c, k, t, p, focused, hovered) })
+		p.headerHover.draw(c, body, prefs.PaneTitleMode, 32, headerMinH, 0, func() { a.paneHeader(c, k, t, p, focused, hovered) })
 	})
 	p.bounds = card.Bounds()
 	return card
