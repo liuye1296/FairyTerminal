@@ -342,7 +342,7 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane) ui.Element {
 				p.attention = false
 			}
 		})
-		p.headerHover.draw(c, k, prefs.PaneTitleMode, 16, headerMinH, func() { a.paneHeader(c, k, t, p, focused, hovered) })
+		p.headerHover.draw(c, k, prefs.PaneTitleMode, 32, headerMinH, func() { a.paneHeader(c, k, t, p, focused, hovered) })
 	})
 	p.bounds = card.Bounds()
 	return card

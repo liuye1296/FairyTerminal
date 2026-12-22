@@ -618,10 +618,10 @@ func TestHoverBars(t *testing.T) {
 	if tt.HasText("Command Palette") {
 		t.Fatal("窗口顶栏触发范围应保持为顶部 5 像素")
 	}
-	tt.Move(left.bounds.X+80, left.bounds.Y+17)
+	tt.Move(left.bounds.X+80, left.bounds.Y+33)
 	tt.Advance(200 * time.Millisecond)
 	if left.headerHover.open {
-		t.Fatal("距窗格顶部 17 像素不应触发标题栏")
+		t.Fatal("距窗格顶部 33 像素不应触发标题栏")
 	}
 	tt.Press(left.bounds.X+120, left.bounds.Y+45)
 	tt.Move(left.bounds.X+80, left.bounds.Y+10)
@@ -641,7 +641,7 @@ func TestHoverBars(t *testing.T) {
 	if a.terminalMenuPane(left.bounds.X+80, left.bounds.Y+15) != nil {
 		t.Fatal("浮层不应触发终端菜单")
 	}
-	tt.Move(right.bounds.X+80, right.bounds.Y+10)
+	tt.Move(right.bounds.X+80, right.bounds.Y+31)
 	tt.Advance(550 * time.Millisecond)
 	if left.headerHover.open || !right.headerHover.open {
 		t.Fatal("悬停应跟随窗格切换")
