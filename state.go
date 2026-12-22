@@ -441,8 +441,10 @@ func (a *App) removeTab(t *Tab) {
 		a.renaming = nil
 	}
 	if len(a.tabs) == 0 {
-		a.changed()
-		a.save()
+		// 最后一个标签关闭后，窗口也会关闭；不要把空布局保留到
+		// layout.json，否则下次启动会把它恢复成一个空窗口。
+		deleteWindowLayout(a.client, a.windowID())
+		winGeomStore.forget(a.stateKey())
 		if win := a.win; win != nil {
 			// 标签和窗格的关闭按钮在绘制下一帧时运行，窗口要等这一帧
 			// 结束再关，免得在 GTK 还画着它的时候销毁它。
