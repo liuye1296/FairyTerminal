@@ -269,7 +269,6 @@ func (a *App) openWindow(st *openState) {
 		a.stopGeometryTimer()
 		reopen := a.rebuildingTitleBar
 		a.rebuildingTitleBar = false
-		key := a.stateKey()
 		var layout savedLayout
 		if reopen {
 			layout = a.snapshot()
@@ -282,12 +281,7 @@ func (a *App) openWindow(st *openState) {
 					others++
 				}
 			}
-			if appQuitting || others == 0 {
-				a.saveNow()
-			} else {
-				deleteWindowLayout(a.client, key)
-				winGeomStore.forget(key)
-			}
+			a.finishWindowClose(appQuitting || others == 0, &winGeomStore)
 			unregisterApp(a)
 		}
 		winGeomStore.save()
@@ -327,10 +321,20 @@ func (a *App) refreshTitleBar() {
 	}
 }
 
+// 在关闭回调采集完位置后再清理。即使是最后一个窗口，空布局也不能恢复。
+func (a *App) finishWindowClose(keep bool, geometry *geometryStore) {
+	if keep && len(a.tabs) > 0 {
+		a.saveNow()
+		return
+	}
+	deleteWindowLayout(a.client, a.windowID())
+	geometry.forget(a.stateKey())
+}
+
 // saveNow sends this window's layout to the server and waits for it to be
 // kept.
 func (a *App) saveNow() {
-	if a.client == nil || len(a.tabs) == 0 && !a.quitting && !appQuitting {
+	if a.client == nil || len(a.tabs) == 0 {
 		return
 	}
 	putWindowLayout(a.client, a.windowID(), a.snapshot())

@@ -441,8 +441,8 @@ func (a *App) removeTab(t *Tab) {
 		a.renaming = nil
 	}
 	if len(a.tabs) == 0 {
-		a.changed()
-		a.save()
+		// 等窗口真正关闭后再清理，避免关闭前的最后一帧写回空布局。
+		a.saveDue = false
 		if win := a.win; win != nil {
 			// 标签和窗格的关闭按钮在绘制下一帧时运行，窗口要等这一帧
 			// 结束再关，免得在 GTK 还画着它的时候销毁它。
@@ -855,7 +855,7 @@ func (a *App) changed() { a.saveDue = true }
 // save sends this window's layout to the server, which keeps it on disk.
 func (a *App) save() {
 	a.saveDue = false
-	if a.client == nil {
+	if a.client == nil || len(a.tabs) == 0 {
 		return
 	}
 	l := a.snapshot()
