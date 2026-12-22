@@ -395,26 +395,39 @@ func TestTerminalVisibilitySettings(t *testing.T) {
 	if !main.HasText(name) || !main.HasText(dir) || !main.HasText("Command Palette") {
 		t.Fatal("默认配置应显示窗口顶栏和窗格文字")
 	}
-	clickIn(sectionGeneral, form.text.showPaneTitle)
+	choose := func(label, option string) {
+		t.Helper()
+		clickIn(sectionGeneral, label)
+		if err := tt.Click(option); err != nil {
+			t.Fatal(err)
+		}
+	}
+	choose(form.text.showPaneTitle, form.text.barHidden)
 	main.Frame()
 	if main.HasText(name) || main.HasText(dir) || main.HasText("Close Pane") || !main.HasText("Command Palette") {
 		t.Fatal("关闭窗格标题栏后应隐藏整行并保留窗口顶栏")
 	}
-	clickIn(sectionGeneral, form.text.showTitleBar)
+	choose(form.text.showTitleBar, form.text.barHidden)
 	clickIn(sectionTerminal, form.text.copyOnSelect)
 	path, _ := settingsPath()
 	saved, err := readSettings(path, "")
-	if err != nil || !saved.HidePaneTitle || !saved.HideTitleBar || !saved.CopyOnSelect {
+	if err != nil || saved.PaneTitleMode != barHidden || saved.TitleBarMode != barHidden || !saved.CopyOnSelect {
 		t.Fatalf("保存的显示设置为 %+v，错误为 %v", saved, err)
 	}
 	main.Frame()
 	if main.HasText("Command Palette") || main.HasText("Close Pane") {
-		t.Fatal("两个开关均关闭时应隐藏窗口顶栏和窗格标题栏")
+		t.Fatal("两项均设为始终隐藏时应隐藏窗口顶栏和窗格标题栏")
 	}
-	clickIn(sectionGeneral, form.text.showPaneTitle)
+	choose(form.text.showPaneTitle, form.text.barAlways)
 	main.Frame()
 	if !main.HasText(name) || !main.HasText(dir) || !main.HasText("Close Pane") || main.HasText("Command Palette") {
 		t.Fatal("窗格标题栏应可独立恢复")
+	}
+	choose(form.text.showTitleBar, form.text.barHover)
+	choose(form.text.showPaneTitle, form.text.barHover)
+	saved, err = readSettings(path, "")
+	if err != nil || saved.TitleBarMode != barHover || saved.PaneTitleMode != barHover {
+		t.Fatalf("未保存两项悬停设置，错误 %v", err)
 	}
 }
 
@@ -436,14 +449,14 @@ func TestCopyOnSelectUpdatesOpenPane(t *testing.T) {
 	if tt.Clipboard() != "原剪贴板" {
 		t.Fatal("自动复制默认关闭")
 	}
-	if err := a.setTerminalOptions(true, true, true, false); err != nil {
+	if err := a.setTerminalOptions(barAlways, barAlways, true, false); err != nil {
 		t.Fatal(err)
 	}
 	tt.Command("selectAll")
 	if !strings.Contains(tt.Clipboard(), sample) {
 		t.Fatal("开启后，已打开的窗格应把选中文字复制到剪贴板")
 	}
-	if err := a.setTerminalOptions(true, true, false, false); err != nil {
+	if err := a.setTerminalOptions(barAlways, barAlways, false, false); err != nil {
 		t.Fatal(err)
 	}
 	tt.SetClipboard("保留")
@@ -830,5 +843,25 @@ func TestDarkDefaultThemeIsDracula(t *testing.T) {
 	}
 	if darkColors.bgMid != darkTerm.Background {
 		t.Errorf("dark window background is %v, want %v", darkColors.bgMid, darkTerm.Background)
+	}
+}
+
+func TestLegacyBarSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	for _, tc := range []struct {
+		data        string
+		pane, title barMode
+	}{
+		{`{}`, barAlways, barAlways},
+		{`{"hidePaneTitle":true,"hideTitleBar":true}`, barHidden, barHidden},
+		{`{"hidePaneTitle":true,"paneTitleMode":"hover","titleBarMode":"unknown"}`, barHover, barAlways},
+	} {
+		if err := os.WriteFile(path, []byte(tc.data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := readSettings(path)
+		if err != nil || got.PaneTitleMode != tc.pane || got.TitleBarMode != tc.title {
+			t.Fatalf("读取 %s 得到 %q 和 %q，错误 %v", tc.data, got.PaneTitleMode, got.TitleBarMode, err)
+		}
 	}
 }

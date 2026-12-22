@@ -66,6 +66,7 @@ type Pane struct {
 	// while it was out of sight; seen clears it.
 	attention bool
 	// bounds is where the pane's card was in the last frame.
+	headerHover    hoverBar
 	bounds         ui.Rect
 	terminalBounds ui.Rect
 	closed         bool
@@ -84,8 +85,9 @@ type App struct {
 	hello              rex.Hello
 	err                string
 	settingsLocale     string
-	hideTitleBar       bool
-	rebuildingTitleBar bool
+	titleHover         hoverBar
+	buttonsHidden      bool
+	buttonsSynced      bool
 	verticalTabsHidden bool
 
 	tabs   []*Tab

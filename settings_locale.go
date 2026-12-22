@@ -23,6 +23,7 @@ type settingsStrings struct {
 	fallbackFonts, fallbackHint, addFallback, removeFallback                                    string
 	fallbackLabel, fallbackPlaceholder, fallbackEmpty                                           string
 	family, familyLabel, size, sizeLabel                                                        string
+	barAlways, barHover, barHidden                                                              string
 	showPaneTitle, showTitleBar, showPet, copyOnSelect, verticalTabs, displayError              string
 	pet, petSize, petHint, petIgnoreReduceMotion                                                string
 	petDefault, petList, importPet, petImported, petExists, petInvalid                          string

@@ -78,9 +78,9 @@ func TestTerminalMenuUsesClickedPane(t *testing.T) {
 	if groups := a.terminalMenuItems(left.bounds.X+10, left.bounds.Y+10); len(groups) != 0 {
 		t.Fatal("窗格标题区域不应附加终端菜单项")
 	}
-	previous, startY := prefs.HidePaneTitle, left.terminalBounds.Y
-	t.Cleanup(func() { prefs.HidePaneTitle = previous })
-	prefs.HidePaneTitle = true
+	previous, startY := prefs.PaneTitleMode, left.terminalBounds.Y
+	t.Cleanup(func() { prefs.PaneTitleMode = previous })
+	prefs.PaneTitleMode = barHidden
 	tt.Frame()
 	if moved := startY - left.terminalBounds.Y; moved < headerMinH {
 		t.Fatalf("隐藏窗格标题栏后，终端正文仅上移 %v 点", moved)
@@ -578,5 +578,100 @@ func TestPaletteScrolls(t *testing.T) {
 	tt.Frame()
 	if r, _ := tt.Find("shell01"); r.H == 0 {
 		t.Error("the keys chose a row out of sight")
+	}
+}
+
+func TestHoverBars(t *testing.T) {
+	old := prefs
+	t.Cleanup(func() { prefs = old })
+	prefs.TitleBarMode, prefs.PaneTitleMode = barHover, barHover
+	a, tt := newTestApp(t)
+	left := a.tab().Focus
+	a.split(false)
+	tt.Frame()
+	right := a.tab().Focus
+	before, term := left.terminalBounds, left.term
+	if tt.HasText("Command Palette") || tt.HasText("Close Pane") {
+		t.Fatal("悬停前应收起两栏")
+	}
+	tt.Move(200, 2)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("Command Palette") || tt.HasText("Close Pane") {
+		t.Fatal("窗口上边缘应仅展开窗口顶栏")
+	}
+	tt.Move(200, 25)
+	tt.Advance(time.Second)
+	if !tt.HasText("Command Palette") || left.headerHover.open {
+		t.Fatal("鼠标进入顶栏后应保持展开且不穿透到窗格")
+	}
+	tt.Move(200, 200)
+	tt.Advance(250 * time.Millisecond)
+	if !tt.HasText("Command Palette") {
+		t.Fatal("移出后应延时收起")
+	}
+	tt.Advance(300 * time.Millisecond)
+	if tt.HasText("Command Palette") {
+		t.Fatal("窗口顶栏未收起")
+	}
+	tt.Move(200, 6)
+	tt.Advance(200 * time.Millisecond)
+	if tt.HasText("Command Palette") {
+		t.Fatal("窗口顶栏触发范围应保持为顶部 5 像素")
+	}
+	tt.Move(left.bounds.X+80, left.bounds.Y+33)
+	tt.Advance(200 * time.Millisecond)
+	if left.headerHover.open {
+		t.Fatal("距窗格顶部 33 像素不应触发标题栏")
+	}
+	tt.Press(left.bounds.X+120, left.bounds.Y+45)
+	tt.Move(left.bounds.X+80, left.bounds.Y+10)
+	tt.Advance(200 * time.Millisecond)
+	if left.headerHover.open {
+		t.Fatal("按住鼠标向上拖选时不应展开窗格标题栏")
+	}
+	tt.Release(left.bounds.X+80, left.bounds.Y+10)
+	tt.Move(left.bounds.X+80, left.bounds.Y+15)
+	tt.Advance(200 * time.Millisecond)
+	if !left.headerHover.open || right.headerHover.open || !tt.HasText("Close Pane") {
+		t.Fatalf("应仅展开左侧窗格标题栏，左 %v，右 %v", left.headerHover, right.headerHover)
+	}
+	if left.terminalBounds != before || left.term != term {
+		t.Fatal("浮层改变了终端尺寸或连接")
+	}
+	if a.terminalMenuPane(left.bounds.X+80, left.bounds.Y+15) != nil {
+		t.Fatal("浮层不应触发终端菜单")
+	}
+	tt.Move(right.bounds.X+80, right.bounds.Y+31)
+	tt.Advance(550 * time.Millisecond)
+	if left.headerHover.open || !right.headerHover.open {
+		t.Fatal("悬停应跟随窗格切换")
+	}
+}
+
+func TestHoverBarBackground(t *testing.T) {
+	for _, tc := range []struct{ height, gap, trigger float32 }{
+		{titleH, gap, 5}, {headerMinH, 0, 32},
+	} {
+		var bar hoverBar
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.Root().Background(ui.Transparent)
+			ui.Column(c).Fill().Background(ui.RGBA(32, 64, 96, 0.4)).Children(func() {
+				ui.Box(c).Height(tc.gap)
+				content := ui.Box(c).Grow(1).FillWidth().Background(ui.Hex("#ff0000"))
+				bar.draw(c, content, barHover, tc.trigger, tc.height, tc.gap, func() {
+					ui.Box(c).Height(tc.height)
+				})
+			})
+		}, 120, 100)
+		before := tt.Image().RGBAAt(60, 50)
+		tt.Move(60, 2)
+		tt.Advance(200 * time.Millisecond)
+		img := tt.Image()
+		if got := img.RGBAAt(60, int(tc.height)-1); got.A < 100 || got.A > 104 || got.R >= got.B {
+			t.Fatalf("高度 %v 的悬停栏应透出原背景且不叠加正文，实际为 %v", tc.height, got)
+		}
+		if got := img.RGBAAt(60, int(tc.height)); got != before {
+			t.Fatalf("标题栏下方的正文不应被裁掉，得到 %v，期望 %v", got, before)
+		}
 	}
 }

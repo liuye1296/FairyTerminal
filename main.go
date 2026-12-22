@@ -195,8 +195,6 @@ func openSavedWindows(client *rex.Client) (live map[string]rex.SessionInfo, rese
 }
 
 func (a *App) openWindow(st *openState) {
-	a.reset()
-	a.hideTitleBar = prefs.HideTitleBar
 	if st == nil {
 		st = &openState{}
 	}
@@ -207,6 +205,7 @@ func (a *App) openWindow(st *openState) {
 		MinWidth:             560,
 		MinHeight:            340,
 		TitleBarStyle:        mygo.TitleBarHidden,
+		HideWindowButtons:    ownControls,
 		TrafficLightPosition: &mygo.Point{X: 16, Y: 15},
 		// 窗口本身透明，背景由视图按不透明度绘制，才能透出桌面。
 		Transparent: true,
@@ -215,7 +214,7 @@ func (a *App) openWindow(st *openState) {
 		AutoHideMenuBar: runtime.GOOS != "darwin",
 		Content:         gorexmenu.Append(ui.View(a.view), a.terminalMenuItems),
 	}
-	if ownControls || a.hideTitleBar {
+	if runtime.GOOS == "windows" {
 		opts.TitleBarStyle, opts.Frameless = mygo.TitleBarDefault, true
 	}
 	geom, hasGeom := a.windowGeometry(st.restore == nil)
@@ -237,6 +236,11 @@ func (a *App) openWindow(st *openState) {
 	}
 	win := mygo.NewWindow(opts)
 	a.win = win
+	a.syncWindowButtons(prefs.TitleBarMode != barAlways)
+	win.OnLeaveFullScreen(func() {
+		a.buttonsSynced = false
+		win.Invalidate()
+	})
 	a.watchWindowGeometry(win)
 	applyWindowBlur(win, blur())
 	win.OnReadyToShow(func() { applyWindowBlur(win, blur()) })
@@ -267,23 +271,16 @@ func (a *App) openWindow(st *openState) {
 	win.OnClosed(func() {
 		close(done)
 		a.stopGeometryTimer()
-		reopen := a.rebuildingTitleBar
-		a.rebuildingTitleBar = false
-		var layout savedLayout
-		if reopen {
-			layout = a.snapshot()
-		} else {
-			// 关掉一个窗口时若还有别的窗口，就忘掉它的布局，会话继续
-			// 留在服务端；退出应用或关掉最后一个窗口时才保留布局。
-			others := 0
-			for _, o := range allApps() {
-				if o != a && o.win != nil {
-					others++
-				}
+		// 关掉一个窗口时若还有别的窗口，就忘掉它的布局，会话继续
+		// 留在服务端；退出应用或关掉最后一个窗口时才保留布局。
+		others := 0
+		for _, o := range allApps() {
+			if o != a && o.win != nil {
+				others++
 			}
-			a.finishWindowClose(appQuitting || others == 0, &winGeomStore)
-			unregisterApp(a)
 		}
+		a.finishWindowClose(appQuitting || others == 0, &winGeomStore)
+		unregisterApp(a)
 		winGeomStore.save()
 		a.quitting = true
 		for _, t := range a.tabs {
@@ -295,30 +292,7 @@ func (a *App) openWindow(st *openState) {
 			}
 		}
 		a.win = nil
-		if reopen {
-			// 只重建窗口，继续连接原来的会话服务和终端进程。
-			a.openWindow(&openState{restore: &layout})
-			if settingsWindow != nil {
-				settingsWindow.Focus()
-			}
-		}
 	})
-}
-
-func (a *App) refreshTitleBar() {
-	win := a.win
-	if win == nil {
-		a.hideTitleBar = prefs.HideTitleBar
-		return
-	}
-	if a.hideTitleBar != prefs.HideTitleBar {
-		win.Update(func() {
-			if a.win == win && a.hideTitleBar != prefs.HideTitleBar {
-				a.rebuildingTitleBar = true
-				win.Close()
-			}
-		})
-	}
 }
 
 // 在关闭回调采集完位置后再清理。即使是最后一个窗口，空布局也不能恢复。
@@ -338,15 +312,6 @@ func (a *App) saveNow() {
 		return
 	}
 	putWindowLayout(a.client, a.windowID(), a.snapshot())
-}
-
-// reset forgets the state of a window that closed, keeping the server's
-// connection, for the next window.
-func (a *App) reset() {
-	a.closePending = false
-	a.tabs, a.active, a.focusReq = nil, 0, nil
-	a.paletteOpen, a.hostOpen, a.renaming = false, false, nil
-	a.saveDue, a.quitting, a.lastSnapshot, a.title = false, false, "", ""
 }
 
 // staleServer reports whether the server runs another build of the app

@@ -24,6 +24,26 @@ var (
 	settingsViewCurrent *settingsView
 )
 
+type barMode string
+
+const (
+	barAlways barMode = ""
+	barHover  barMode = "hover"
+	barHidden barMode = "hidden"
+)
+
+var barModes = []barMode{barAlways, barHover, barHidden}
+
+func normalizeBarMode(mode barMode, wasHidden bool) barMode {
+	if mode == barHover || mode == barHidden {
+		return mode
+	}
+	if mode == "" && wasHidden {
+		return barHidden
+	}
+	return barAlways
+}
+
 // settings 保存用户的界面和终端设置。
 type settings struct {
 	ConfirmClose string `json:"confirmClose,omitempty"`
@@ -38,9 +58,9 @@ type settings struct {
 	// FontFallbacks 是主字体缺少字符时依次尝试的字体，按顺序排列。
 	FontFallbacks []string `json:"fontFallbacks,omitempty"`
 	// Shell 是要启动的 Shell：程序名或完整路径，空表示用户登录 Shell。
-	Shell         string `json:"shell,omitempty"`
-	HidePaneTitle bool   `json:"hidePaneTitle,omitempty"`
-	HideTitleBar  bool   `json:"hideTitleBar,omitempty"`
+	Shell         string  `json:"shell,omitempty"`
+	PaneTitleMode barMode `json:"paneTitleMode,omitempty"`
+	TitleBarMode  barMode `json:"titleBarMode,omitempty"`
 	// HidePet 是宠物是否隐藏；默认显示。
 	HidePet bool `json:"hidePet,omitempty"`
 	// Pet 是选中的自定义宠物目录名；空表示内置默认宠物。
@@ -344,12 +364,16 @@ func readSettings(path string, legacyPaths ...string) (settings, error) {
 	// 兼容开发版保存的旧键，配置同时包含两个键时优先读取正式键。
 	decoded := struct {
 		*settings
+		HidePaneTitle         bool  `json:"hidePaneTitle,omitempty"`
+		HideTitleBar          bool  `json:"hideTitleBar,omitempty"`
 		PetIgnoreReduceMotion *bool `json:"petIgnoreReduceMotion"`
 		PetAlwaysAnimate      bool  `json:"petAlwaysAnimate"`
 	}{settings: &s}
 	if err := json.Unmarshal(b, &decoded); err != nil {
 		return settings{}, err
 	}
+	s.PaneTitleMode = normalizeBarMode(s.PaneTitleMode, decoded.HidePaneTitle)
+	s.TitleBarMode = normalizeBarMode(s.TitleBarMode, decoded.HideTitleBar)
 	if decoded.PetIgnoreReduceMotion != nil {
 		s.PetIgnoreReduceMotion = *decoded.PetIgnoreReduceMotion
 	} else {
@@ -796,10 +820,10 @@ func (a *App) setCursorStyle(value string) error {
 	return nil
 }
 
-func (a *App) setTerminalOptions(showPaneTitle, showTitleBar, copyOnSelect, verticalTabs bool) error {
+func (a *App) setTerminalOptions(paneMode, titleMode barMode, copyOnSelect, verticalTabs bool) error {
 	copyChanged := prefs.CopyOnSelect != copyOnSelect
 	next := prefs
-	next.HidePaneTitle, next.HideTitleBar = !showPaneTitle, !showTitleBar
+	next.PaneTitleMode, next.TitleBarMode = paneMode, titleMode
 	next.CopyOnSelect = copyOnSelect
 	next.VerticalTabs = verticalTabs
 	if err := saveSettings(next); err != nil {
@@ -809,7 +833,6 @@ func (a *App) setTerminalOptions(showPaneTitle, showTitleBar, copyOnSelect, vert
 		mode := terminalCopyOnSelect(copyOnSelect)
 		a.forEachTerminal(func(t *terminal.Terminal) { t.SetCopyOnSelect(mode) })
 	}
-	a.eachApp(func(x *App) { x.refreshTitleBar() })
 	a.invalidateAll()
 	return nil
 }

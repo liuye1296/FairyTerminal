@@ -25,14 +25,15 @@ func (a *App) view(c *ui.Context) {
 	// 根节点不画不透明底色，否则会把透明窗口挡住。
 	c.Root().Background(ui.Transparent)
 	ui.Column(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, k) }).Children(func() {
-		if a.hideTitleBar {
+		if prefs.TitleBarMode != barAlways {
 			// 顶栏隐藏后，在窗格上方留出可拖动窗口的区域。
 			ui.Box(c).FillWidth().Height(gap).Shrink(0).DragWindow()
 		} else {
 			a.titleBar(c, k)
 		}
+		var content ui.Element
 		if prefs.VerticalTabs && !a.verticalTabsHidden {
-			ui.Row(c).Grow(1).MinHeight(0).Padding(0, gap, gap, gap).Gap(gap).AlignItems(ui.Stretch).Children(func() {
+			content = ui.Row(c).Grow(1).MinHeight(0).Padding(0, gap, gap, gap).Gap(gap).AlignItems(ui.Stretch).Children(func() {
 				a.verticalTabBar(c, k)
 				ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
 					if t := a.tab(); t != nil {
@@ -41,12 +42,14 @@ func (a *App) view(c *ui.Context) {
 				})
 			})
 		} else {
-			ui.Column(c).Grow(1).MinHeight(0).Padding(0, gap, gap, gap).Children(func() {
+			content = ui.Column(c).Grow(1).MinHeight(0).Padding(0, gap, gap, gap).Children(func() {
 				if t := a.tab(); t != nil {
 					a.tabContent(c, k, t)
 				}
 			})
 		}
+		shown := a.titleHover.draw(c, content, prefs.TitleBarMode, 5, titleH, gap, func() { a.titleBar(c, k) })
+		a.syncWindowButtons(!shown)
 	})
 	if a.err != "" {
 		a.errorBanner(c, k)
@@ -68,9 +71,55 @@ func (a *App) view(c *ui.Context) {
 	}
 }
 
-// ownControls tells that the title bar draws the window's controls: on
-// Windows, whose own would look like none of the rest of it.
-var ownControls = runtime.GOOS == "windows"
+// 每个窗格独立计时。浮层不参与布局，展开时终端行数保持不变。
+type hoverBar struct {
+	open     bool
+	deadline time.Time
+	bounds   ui.Rect
+}
+
+func (b *hoverBar) draw(c *ui.Context, content ui.Element, mode barMode, triggerHeight, minHeight, topGap float32, draw func()) bool {
+	if mode != barHover {
+		*b = hoverBar{}
+		return mode == barAlways
+	}
+	edge := ui.Column(c).Key("hover-bar").Absolute().Top(0).Left(0).Right(0).MinHeight(triggerHeight).Clip()
+	if edge.Hovered() {
+		b.open = true
+		b.deadline = time.Time{}
+	} else if b.open {
+		if b.deadline.IsZero() {
+			b.deadline = c.Now().Add(300 * time.Millisecond)
+		}
+		if wait := b.deadline.Sub(c.Now()); wait > 0 {
+			c.After(wait)
+		} else {
+			b.open = false
+		}
+	}
+	var target float32
+	if b.open {
+		target = 1
+	}
+	progress := edge.Animate("slide", target, 150*time.Millisecond)
+	b.bounds = ui.Rect{}
+	if progress > 0 {
+		edge.Children(func() {
+			panel := ui.Column(c).FillWidth()
+			height := max(minHeight, panel.Bounds().H)
+			// 沿用原有窗口或窗格背景，只裁掉标题栏覆盖的内容，避免文字重叠。
+			if covered := progress*height - topGap; covered > 0 {
+				content.ClipInset(covered, 0, 0, 0, 0)
+			}
+			panel.Top((progress - 1) * height).Children(draw)
+			b.bounds = panel.Bounds()
+		})
+	}
+	return progress == 1
+}
+
+// 苹果系统保留原生按钮，其他桌面平台由顶栏绘制按钮以同步显隐。
+const ownControls = runtime.GOOS == "windows" || runtime.GOOS == "linux"
 
 // titleBar draws the title bar under the window's controls: the host,
 // the tabs, and the buttons of the command palette and a new tab.
@@ -276,7 +325,7 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane) ui.Element {
 	}
 	p.terminalBounds = ui.Rect{}
 	card.Children(func() {
-		if !prefs.HidePaneTitle {
+		if prefs.PaneTitleMode == barAlways {
 			a.paneHeader(c, k, t, p, focused, hovered)
 		}
 		body := ui.Box(c).Grow(1).MinHeight(0).Padding(0, 5, 6, 5)
@@ -298,6 +347,7 @@ func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane) ui.Element {
 				p.attention = false
 			}
 		})
+		p.headerHover.draw(c, body, prefs.PaneTitleMode, 32, headerMinH, 0, func() { a.paneHeader(c, k, t, p, focused, hovered) })
 	})
 	p.bounds = card.Bounds()
 	return card
