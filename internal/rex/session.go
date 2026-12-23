@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -216,15 +217,23 @@ func sessionEnv(id string, extra []string) []string {
 	if starshipConfig != "" {
 		env = append(env, "STARSHIP_CONFIG="+starshipConfig)
 	}
-	return append(env, extra...)
+	env = append(env, extra...)
+	if runtime.GOOS == "windows" {
+		env = conptyEnv(env)
+	}
+	return env
 }
 
 func (s *session) read() {
 	buf := make([]byte, 64<<10)
+	var filter conptyFilter
 	for {
 		n, err := s.p.read(buf)
-		if n > 0 {
-			data := buf[:n]
+		data := buf[:n]
+		if runtime.GOOS == "windows" {
+			data = filter.feed(data, err != nil)
+		}
+		if len(data) > 0 {
 			reply, changed := s.program.feed(data)
 			if len(reply) > 0 {
 				if _, err := s.p.write(reply); err != nil {
@@ -235,7 +244,7 @@ func (s *session) read() {
 			prevTitle := s.vt.Title()
 			s.vt.Feed(data)
 			titleChanged := s.vt.Title() != prevTitle
-			s.output += uint64(n)
+			s.output += uint64(len(data))
 			// 连续输出已有终端数据流驱动界面，只在新一轮输出、状态报告或标题变化时通知。
 			now := time.Now()
 			changed = changed || titleChanged || now.Sub(s.lastOutput) >= 500*time.Millisecond
@@ -261,6 +270,16 @@ func (s *session) read() {
 	}
 }
 
+// 快照会重新生成终端模式。单独过滤，避免和实时流中未收齐的序列拼接。
+func (s *session) snapshot() []byte {
+	snap := s.vt.Snapshot()
+	if runtime.GOOS == "windows" {
+		var filter conptyFilter
+		return filter.feed(snap, true)
+	}
+	return snap
+}
+
 // attach attaches a connection: it gets a snapshot of the session's
 // screen and scrollback at its size, then what the session prints, and
 // what it sends is typed.
@@ -272,7 +291,7 @@ func (s *session) attach(conn net.Conn, cols, rows int) {
 		// learns next.
 		s.vt.Resize(cols, rows)
 	}
-	snap := s.vt.Snapshot()
+	snap := s.snapshot()
 	if title := s.vt.Title(); title != "" {
 		snap = append([]byte("\x1b]2;"+title+"\x07"), snap...)
 	}
@@ -365,7 +384,7 @@ func (s *session) resyncScreen() {
 	if s.exited || len(s.clients) == 0 {
 		return
 	}
-	snap := s.vt.Snapshot()
+	snap := s.snapshot()
 	if !bytes.Contains(snap, []byte("\x1b[?1049h")) {
 		return
 	}

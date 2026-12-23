@@ -2,9 +2,20 @@ package main
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestLaunchDir(t *testing.T) {
+	wd, current := t.TempDir(), t.TempDir()
+	p := &Pane{}
+	p.info.Dir = current
+	a := &App{tabs: []*Tab{{Focus: p}}}
+	if launchDir(a, wd) != current || launchDir(nil, wd) != wd || launchDir(nil, filepath.Join(wd, "missing")) != "" {
+		t.Fatal("再次启动应依次使用当前窗格目录、有效启动目录、默认目录")
+	}
+}
 
 func TestWindowLayoutsAreKeptApart(t *testing.T) {
 	a, _ := newTestApp(t)
@@ -32,6 +43,28 @@ func TestWindowLayoutsAreKeptApart(t *testing.T) {
 	doc = savedWindowsNow(a.client)
 	if len(doc.Windows) != 1 || doc.Windows[0].ID != mainWindowID || doc.Windows[0].Layout.Tabs[0].Name != "旧窗口" {
 		t.Fatalf("旧布局没有迁移到主窗口：%+v", doc.Windows)
+	}
+}
+
+func TestNewWindowKeepsOriginalSession(t *testing.T) {
+	first, _ := newTestApp(t)
+	first.winID = mainWindowID
+	first.saveNow()
+	original := first.tab().Focus.SID
+	second := &App{client: first.client, winID: newWindowID()}
+	second.newTab(testShell.dir)
+	second.saveNow()
+	if sid := second.tab().Focus.SID; sid == "" || original == "" || sid == original {
+		t.Fatalf("新窗口应使用独立会话，原会话 %q，新会话 %q", original, sid)
+	}
+	second.closeTabNow(second.tab())
+	second.finishWindowClose(false, &geometryStore{})
+	doc := savedWindowsNow(first.client)
+	if len(doc.Windows) != 1 || doc.Windows[0].ID != mainWindowID {
+		t.Fatalf("关闭新窗口后应只保留原窗口布局，实际为 %+v", doc.Windows)
+	}
+	if _, ok := first.liveSessions()[original]; !ok {
+		t.Fatal("关闭新窗口后原会话应继续运行")
 	}
 }
 

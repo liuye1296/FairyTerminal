@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -242,7 +243,11 @@ func (s *Stream) attach() {
 	if err == nil {
 		b, _ := json.Marshal(Attach{Op: "attach", SID: s.sid, Cols: cols, Rows: rows})
 		if _, err = conn.Write(append(b, '\n')); err == nil {
-			err = readOK(conn)
+			var filtered bool
+			filtered, err = readOK(conn)
+			if err == nil && runtime.GOOS == "windows" && !filtered {
+				conn = &conptyConn{Conn: conn}
+			}
 		}
 		if err != nil {
 			conn.Close()
@@ -280,32 +285,33 @@ func (s *Stream) sync() error {
 
 // readOK reads the server's answer to an attach, a byte at a time so as
 // to read nothing past it.
-func readOK(conn net.Conn) error {
+func readOK(conn io.Reader) (bool, error) {
 	var line []byte
 	b := make([]byte, 1)
 	for {
 		if _, err := conn.Read(b); err != nil {
-			return err
+			return false, err
 		}
 		if b[0] == '\n' {
 			break
 		}
 		line = append(line, b[0])
 		if len(line) > 4096 {
-			return errors.New("rex: bad answer")
+			return false, errors.New("rex: bad answer")
 		}
 	}
 	var res struct {
-		OK    bool   `json:"ok"`
-		Error string `json:"error"`
+		Filtered bool   `json:"conptyFiltered"`
+		OK       bool   `json:"ok"`
+		Error    string `json:"error"`
 	}
 	if err := json.Unmarshal(line, &res); err != nil {
-		return err
+		return false, err
 	}
 	if !res.OK {
-		return errors.New(res.Error)
+		return false, errors.New(res.Error)
 	}
-	return nil
+	return res.Filtered, nil
 }
 
 func (s *Stream) wait() (net.Conn, error) {

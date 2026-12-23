@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -164,7 +165,11 @@ func (s *Server) handle(conn net.Conn) {
 			return
 		}
 		applog.Debugf("rex: session %s attached (%dx%d)", a.SID, a.Cols, a.Rows)
-		conn.Write([]byte(`{"ok":true}` + "\n"))
+		if runtime.GOOS == "windows" {
+			conn.Write([]byte(`{"ok":true,"conptyFiltered":true}` + "\n"))
+		} else {
+			conn.Write([]byte(`{"ok":true}` + "\n"))
+		}
 		// What the reader buffered past the first line is input.
 		if n := r.Buffered(); n > 0 {
 			b, _ := r.Peek(n)

@@ -594,7 +594,7 @@ func TestHoverBars(t *testing.T) {
 	if tt.HasText("Command Palette") || tt.HasText("Close Pane") {
 		t.Fatal("悬停前应收起两栏")
 	}
-	tt.Move(200, 2)
+	tt.Move(200, titleHoverHeight(runtime.GOOS)-1)
 	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText("Command Palette") || tt.HasText("Close Pane") {
 		t.Fatal("窗口上边缘应仅展开窗口顶栏")
@@ -613,10 +613,10 @@ func TestHoverBars(t *testing.T) {
 	if tt.HasText("Command Palette") {
 		t.Fatal("窗口顶栏未收起")
 	}
-	tt.Move(200, 6)
+	tt.Move(200, titleHoverHeight(runtime.GOOS)+1)
 	tt.Advance(200 * time.Millisecond)
 	if tt.HasText("Command Palette") {
-		t.Fatal("窗口顶栏触发范围应保持为顶部 5 像素")
+		t.Fatal("鼠标在触发范围外时不应展开窗口顶栏")
 	}
 	tt.Move(left.bounds.X+80, left.bounds.Y+33)
 	tt.Advance(200 * time.Millisecond)
@@ -649,8 +649,10 @@ func TestHoverBars(t *testing.T) {
 }
 
 func TestHoverBarBackground(t *testing.T) {
-	for _, tc := range []struct{ height, gap, trigger float32 }{
-		{titleH, gap, 5}, {headerMinH, 0, 32},
+	for _, tc := range []struct{ height, gap, trigger, mouseY float32 }{
+		{titleH, gap, 5, 2},
+		{titleH, gap, titleHoverHeight("windows"), 12}, // 位于顶部缩放边框下方
+		{headerMinH, 0, 32, 2},
 	} {
 		var bar hoverBar
 		tt := ui.NewTester(func(c *ui.Context) {
@@ -664,7 +666,7 @@ func TestHoverBarBackground(t *testing.T) {
 			})
 		}, 120, 100)
 		before := tt.Image().RGBAAt(60, 50)
-		tt.Move(60, 2)
+		tt.Move(60, tc.mouseY)
 		tt.Advance(200 * time.Millisecond)
 		img := tt.Image()
 		if got := img.RGBAAt(60, int(tc.height)-1); got.A < 100 || got.A > 104 || got.R >= got.B {

@@ -55,6 +55,21 @@ func main() {
 		}
 		return
 	}
+	mygo.App.WhenReady(func() {
+		guard("app ready", func() {
+			cleanupOldLogs(time.Now())
+			applyLanguage()
+			openWindows()
+			maybeAutoCheckUpdates()
+		})
+	})
+	// 先登记首次启动，确保同时到达的快捷方式请求在会话服务就绪后处理。
+	mygo.App.OnSecondInstance(func(_ []string, wd string) {
+		guard("再次启动", func() { newWindow(launchDir(focusedApp(), wd)) })
+	})
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	// The state of the sessions lives in the app's data directory, which
 	// the server it starts takes from GOREX_DIR: "GoRex", or "GoRex Dev"
 	// under mygo dev, which keeps the installed app's sessions apart.
@@ -69,14 +84,6 @@ func main() {
 	applyLogLevel(prefs.LogLevel)
 	applog.Infof("FairyTerminal %s starting (%s/%s, data %s, log level %s)",
 		appVersion(), runtime.GOOS, runtime.GOARCH, rex.Dir(), applog.Get())
-	mygo.App.WhenReady(func() {
-		guard("app ready", func() {
-			cleanupOldLogs(time.Now())
-			applyLanguage()
-			openWindows()
-			maybeAutoCheckUpdates()
-		})
-	})
 	mygo.App.OnActivate(func(hasVisibleWindows bool) {
 		guard("app activate", func() {
 			if hasVisibleWindows {
