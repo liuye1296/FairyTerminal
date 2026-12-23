@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"os"
 	"slices"
 	"sync"
 
@@ -137,8 +138,19 @@ func reservedSessions(self *App) map[string]bool {
 	return reserved
 }
 
+// 再次启动沿用当前窗格目录。没有窗口时优先使用启动目录，空值回退到主目录。
+func launchDir(current *App, wd string) string {
+	if current != nil {
+		return current.currentDir()
+	}
+	if info, err := os.Stat(wd); err == nil && info.IsDir() {
+		return wd
+	}
+	return ""
+}
+
 // newWindow opens another window, with a tab in dir.
-func (a *App) newWindow(dir string) {
+func newWindow(dir string) {
 	if rexClient == nil {
 		return
 	}

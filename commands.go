@@ -103,7 +103,7 @@ var commands = func() []*command {
 }()
 
 func init() {
-	cmdNewWindow.Run = func(a *App) { a.newWindow(a.currentDir()) }
+	cmdNewWindow.Run = func(a *App) { newWindow(a.currentDir()) }
 	cmdSettings.Run = func(a *App) { a.openSettings() }
 	if runtime.GOOS == "darwin" {
 		return

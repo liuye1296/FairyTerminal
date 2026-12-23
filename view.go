@@ -17,6 +17,14 @@ const (
 	activeFor  = 1500 * time.Millisecond
 )
 
+func titleHoverHeight(platform string) float32 {
+	// Windows 的顶部缩放边框会截获鼠标事件，触发区需要延伸到边框下方。
+	if platform == "windows" {
+		return 16
+	}
+	return 5
+}
+
 func (a *App) view(c *ui.Context) {
 	a.services = c.Services()
 	a.runPosted()
@@ -48,7 +56,7 @@ func (a *App) view(c *ui.Context) {
 				}
 			})
 		}
-		shown := a.titleHover.draw(c, content, prefs.TitleBarMode, 5, titleH, gap, func() { a.titleBar(c, k) })
+		shown := a.titleHover.draw(c, content, prefs.TitleBarMode, titleHoverHeight(runtime.GOOS), titleH, gap, func() { a.titleBar(c, k) })
 		a.syncWindowButtons(!shown)
 	})
 	if a.err != "" {
