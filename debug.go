@@ -84,8 +84,7 @@ func (a *App) debug(dir, line string) {
 			win.Update(func() {
 				if t := a.tab(); t != nil {
 					if ps := t.panes(); atoi(arg)-1 < len(ps) {
-						t.setFocus(ps[atoi(arg)-1])
-						a.focusReq = t.Focus
+						a.focusPane(t, ps[atoi(arg)-1])
 					}
 				}
 			})

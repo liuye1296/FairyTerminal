@@ -284,11 +284,7 @@ func TestCustomShortcutRunsCommand(t *testing.T) {
 	t.Cleanup(func() { prefs = oldPrefs })
 	prefs = settings{FontSize: defaultFontSize}
 	a := &App{settingsLocale: "zh-CN"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.runPosted()
-		a.shortcuts(c)
-		ui.Box(c).Fill()
-	}, 240, 120)
+	tt := ui.NewTester(a.view, 640, 480)
 	tt.Frame()
 	if err := a.setShortcut(cmdPalette.Name, []string{"Ctrl+Alt+P"}); err != nil {
 		t.Fatal(err)

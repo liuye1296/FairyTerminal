@@ -305,6 +305,8 @@ func TestLocalPetImportSettingsAndSwitchUI(t *testing.T) {
 	// 在设置页点击「橘猫」卡片，应切换生效并写入配置。
 	view.section = sectionPet
 	st := ui.NewTester(view.view, 700, 800)
+	view.petShelfScroll.ScrollTo(view.petShelfScroll.MaxX(), 0)
+	st.Frame()
 	if err := st.Click("橘猫"); err != nil {
 		t.Fatalf("点击自定义宠物卡片失败：%v", err)
 	}

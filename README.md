@@ -121,13 +121,12 @@ Extract `fairyterminal-<version>-linux-<arch>.tar.gz` and run `./install.sh` to 
 
 ## Develop and build
 
-FairyTerminal needs [Go](https://go.dev/dl/) 1.27.3+ and MyGo 0.11.1, whose CLI
+FairyTerminal needs [Go](https://go.dev/dl/) 1.27.3+ and MyGo 1.0.0-beta.15, whose CLI
 `go.mod` pins as a tool:
 
 ```sh
 go tool mygo dev     # FairyTerminal Dev, rebuilt and restarted as the code changes
 go test ./...        # the server, updater, and the view without a window
-go test github.com/egoist/mygo/gorexmenu  # terminal context menu bridge
 go tool mygo build   # build/darwin-arm64/FairyTerminal.app and a .dmg
 go run ./tools/mkicon  # redraw resources/icon.png
 ```

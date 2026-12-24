@@ -9,7 +9,7 @@ import (
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 var (
@@ -25,7 +25,7 @@ var (
 	selBlueComp      objc.SEL
 
 	accentCacheMu   sync.Mutex
-	accentCacheVal  ui.Color
+	accentCacheVal  s.Color
 	accentCacheOK   bool
 	accentCacheTime time.Time
 )
@@ -49,7 +49,7 @@ func initSystemAccent() {
 }
 
 // systemAccentColor 读取 macOS 当前系统强调色，结果短暂缓存以避免每帧重复跨桥调用。
-func systemAccentColor() (ui.Color, bool) {
+func systemAccentColor() (s.Color, bool) {
 	accentCacheMu.Lock()
 	defer accentCacheMu.Unlock()
 	if time.Since(accentCacheTime) < 2*time.Second && !accentCacheTime.IsZero() {
@@ -59,22 +59,22 @@ func systemAccentColor() (ui.Color, bool) {
 	accentCacheTime = time.Now()
 	if !accentReady {
 		accentCacheOK = false
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	accent := objc.ID(clsNSColor).Send(selControlAccent)
 	if accent == 0 {
 		accentCacheOK = false
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	space := objc.ID(clsNSColorSpace).Send(selSRGBSpace)
 	if space == 0 {
 		accentCacheOK = false
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	srgb := accent.Send(selUsingSpace, space)
 	if srgb == 0 {
 		accentCacheOK = false
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	clampByte := func(v float64) uint8 {
 		if v <= 0 {
@@ -88,7 +88,7 @@ func systemAccentColor() (ui.Color, bool) {
 	r := clampByte(objc.Send[float64](srgb, selRedComp))
 	g := clampByte(objc.Send[float64](srgb, selGreenComp))
 	b := clampByte(objc.Send[float64](srgb, selBlueComp))
-	accentCacheVal = ui.RGBA(r, g, b, 1)
+	accentCacheVal = s.RGBA(r, g, b, 1)
 	accentCacheOK = true
 	return accentCacheVal, true
 }

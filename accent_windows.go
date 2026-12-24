@@ -7,7 +7,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 	"golang.org/x/sys/windows"
 )
 
@@ -15,13 +15,13 @@ var (
 	dwmAccentOnce  sync.Once
 	dwmColorProc   *windows.LazyProc
 	accentCacheMu  sync.Mutex
-	accentCacheVal ui.Color
+	accentCacheVal s.Color
 	accentCacheOK  bool
 	accentCacheAt  time.Time
 )
 
 // systemAccentColor 读取 Windows 当前系统主题强调色（DwmGetColorizationColor）。
-func systemAccentColor() (ui.Color, bool) {
+func systemAccentColor() (s.Color, bool) {
 	accentCacheMu.Lock()
 	defer accentCacheMu.Unlock()
 	if time.Since(accentCacheAt) < 2*time.Second && !accentCacheAt.IsZero() {
@@ -33,7 +33,7 @@ func systemAccentColor() (ui.Color, bool) {
 	accentCacheAt = time.Now()
 	if dwmColorProc == nil || dwmColorProc.Find() != nil {
 		accentCacheOK = false
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	var colorization uint32
 	var opaqueBlend int32
@@ -43,13 +43,13 @@ func systemAccentColor() (ui.Color, bool) {
 	)
 	if r1 != 0 {
 		accentCacheOK = false
-		return ui.Color{}, false
+		return s.Color{}, false
 	}
 	// DwmGetColorizationColor 返回 0xAARRGGBB 格式。
 	r := uint8((colorization >> 16) & 0xff)
 	g := uint8((colorization >> 8) & 0xff)
 	b := uint8(colorization & 0xff)
-	accentCacheVal = ui.RGBA(r, g, b, 1)
+	accentCacheVal = s.RGBA(r, g, b, 1)
 	accentCacheOK = true
 	return accentCacheVal, true
 }

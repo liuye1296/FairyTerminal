@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "beta"]
   pull_request:
 
 jobs:
@@ -17,4 +17,3 @@ jobs:
       - name: Run tests
         run: |
           go test ./...
-          go test github.com/egoist/mygo/gorexmenu

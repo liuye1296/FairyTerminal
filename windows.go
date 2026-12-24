@@ -101,7 +101,7 @@ func (a *App) eachApp(fn func(*App)) {
 
 // invalidateAll asks every window to draw anew.
 func (a *App) invalidateAll() {
-	a.eachApp(func(x *App) { x.services.Invalidate() })
+	a.eachApp(func(x *App) { x.refresh() })
 }
 
 func newWindowID() string {

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -25,49 +26,103 @@ func titleHoverHeight(platform string) float32 {
 	return 5
 }
 
-func (a *App) view(c *ui.Context) {
-	a.services = c.Services()
-	a.runPosted()
-	k := applyWindowTheme(c)
+func (a *App) view() {
+	c := ui.Current()
+	a.revision = ui.NewSignal(0)
+	a.sessionRevision = ui.NewSignal(0)
+	a.postMu.Lock()
+	a.context = c
+	pending := a.posted
+	a.posted = nil
+	a.postMu.Unlock()
+	ui.OnCleanup(func() {
+		a.postMu.Lock()
+		a.context = nil
+		a.postMu.Unlock()
+		a.pet.decoder = nil
+		a.pet.bitmap = nil
+		a.pet.film = nil
+		a.revision = nil
+		a.sessionRevision = nil
+	})
+	for _, fn := range pending {
+		guard("界面操作", fn)
+	}
+	renderOnChange(a.revision, a.renderWindow)
+}
+
+func renderOnChange(revision *ui.Signal[int], render func()) {
+	c := ui.Current()
+	type state struct {
+		revision int
+		dark     bool
+	}
+	ui.DynamicOn(func() state { return state{revision.Get(), c.Theme().Dark} }, func(state) { render() })
+}
+
+// 重命名时保留输入框和输入法组合状态，结束编辑后刷新标签。
+func (a *App) tabBarView(draw func()) {
+	if a.renaming != nil {
+		draw()
+		return
+	}
+	a.sessionView(draw)
+}
+
+func (a *App) renderWindow() {
+	c := ui.Current()
+
+	k := applyWindowTheme()
 	a.focusedWin = a.win == nil || a.win.IsFocused()
 	// 根节点不画不透明底色，否则会把透明窗口挡住。
-	c.Root().Background(ui.Transparent)
-	ui.Column(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, k) }).Children(func() {
+	c.Root().Style(s.Background(s.Transparent))
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Draw(func(p *ui.Painter, r ui.Rect) { paintBackground(p, r, k) }).Children(func() {
 		if prefs.TitleBarMode != barAlways {
 			// 顶栏隐藏后，在窗格上方留出可拖动窗口的区域。
-			ui.Box(c).FillWidth().Height(gap).Shrink(0).DragWindow()
+			ui.Box().Style(s.Width(s.Fill), s.Height(gap), s.NoShrink(true)).DragWindow()
 		} else {
-			a.titleBar(c, k)
+			a.titleBar(k)
 		}
 		var content ui.Element
 		if prefs.VerticalTabs && !a.verticalTabsHidden {
-			content = ui.Row(c).Grow(1).MinHeight(0).Padding(0, gap, gap, gap).Gap(gap).AlignItems(ui.Stretch).Children(func() {
-				a.verticalTabBar(c, k)
-				ui.Column(c).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
+			content = ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Padding(0, gap, gap, gap), s.Gap(gap), s.Align(s.Stretch)).Children(func() {
+				a.tabBarView(func() { a.verticalTabBar(k) })
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 					if t := a.tab(); t != nil {
-						a.tabContent(c, k, t)
+						a.tabContent(k, t)
 					}
 				})
 			})
 		} else {
-			content = ui.Column(c).Grow(1).MinHeight(0).Padding(0, gap, gap, gap).Children(func() {
+			content = ui.Column().Style(s.Grow(1), s.MinHeight(0), s.Padding(0, gap, gap, gap)).Children(func() {
 				if t := a.tab(); t != nil {
-					a.tabContent(c, k, t)
+					a.tabContent(k, t)
 				}
 			})
 		}
-		shown := a.titleHover.draw(c, content, prefs.TitleBarMode, titleHoverHeight(runtime.GOOS), titleH, gap, func() { a.titleBar(c, k) })
-		a.syncWindowButtons(!shown)
+		a.titleHover.draw(content, prefs.TitleBarMode, titleHoverHeight(runtime.GOOS), titleH, gap, func() { a.titleBar(k) }, func(shown bool) { a.syncWindowButtons(!shown) })
 	})
 	if a.err != "" {
-		a.errorBanner(c, k)
+		a.errorBanner(k)
 	}
-	a.petOverlay(c, k)
-	a.shortcuts(c)
-	a.palette(c, k)
-	if a.saveDue && time.Since(a.lastSave) > time.Second {
-		a.save()
+	a.petOverlay(k)
+	a.shortcuts()
+	a.palette(k)
+	if a.saveDue {
+		if wait := time.Second - time.Since(a.lastSave); wait > 0 {
+			ui.OnCleanup(c.After(wait, func() {
+				if a.saveDue {
+					a.save()
+				}
+			}))
+		} else {
+			a.save()
+		}
 	}
+	a.sessionView(a.syncTitle)
+}
+
+func (a *App) syncTitle() {
 	// The window's title, which the Window menu and Mission Control show,
 	// is the active tab's.
 	if t := a.tab(); t != nil && a.win != nil {
@@ -81,49 +136,49 @@ func (a *App) view(c *ui.Context) {
 
 // 每个窗格独立计时。浮层不参与布局，展开时终端行数保持不变。
 type hoverBar struct {
-	open     bool
-	deadline time.Time
-	bounds   ui.Rect
+	open bool
 }
 
-func (b *hoverBar) draw(c *ui.Context, content ui.Element, mode barMode, triggerHeight, minHeight, topGap float32, draw func()) bool {
+func (b *hoverBar) draw(content ui.Element, mode barMode, triggerHeight, minHeight, topGap float32, draw func(), onVisible ...func(bool)) {
+	c := ui.Current()
 	if mode != barHover {
 		*b = hoverBar{}
-		return mode == barAlways
-	}
-	edge := ui.Column(c).Key("hover-bar").Absolute().Top(0).Left(0).Right(0).MinHeight(triggerHeight).Clip()
-	if edge.Hovered() {
-		b.open = true
-		b.deadline = time.Time{}
-	} else if b.open {
-		if b.deadline.IsZero() {
-			b.deadline = c.Now().Add(300 * time.Millisecond)
+		for _, fn := range onVisible {
+			fn(mode == barAlways)
 		}
-		if wait := b.deadline.Sub(c.Now()); wait > 0 {
-			c.After(wait)
-		} else {
-			b.open = false
+		return
+	}
+	edge := ui.Column().Key("hover-bar").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.MinHeight(triggerHeight), s.Overflow(s.Clip))
+	progress := ui.NewAnimated(0, ui.Animation{Duration: 150 * time.Millisecond})
+	var cancel func()
+	edge.OnHover(func(in bool) {
+		if cancel != nil {
+			cancel()
+			cancel = nil
 		}
-	}
-	var target float32
-	if b.open {
-		target = 1
-	}
-	progress := edge.Animate("slide", target, 150*time.Millisecond)
-	b.bounds = ui.Rect{}
-	if progress > 0 {
-		edge.Children(func() {
-			panel := ui.Column(c).FillWidth()
-			height := max(minHeight, panel.Bounds().H)
-			// 沿用原有窗口或窗格背景，只裁掉标题栏覆盖的内容，避免文字重叠。
-			if covered := progress*height - topGap; covered > 0 {
-				content.ClipInset(covered, 0, 0, 0, 0)
-			}
-			panel.Top((progress - 1) * height).Children(draw)
-			b.bounds = panel.Bounds()
+		if in {
+			b.open = true
+			progress.Set(1)
+			return
+		}
+		cancel = c.After(300*time.Millisecond, func() { b.open = false; progress.Set(0) })
+	})
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+		}
+		*b = hoverBar{}
+	})
+	content.Style(s.ClipInset(func() s.Inset { return s.Inset{Top: max(0, progress.Get()*minHeight-topGap)} }))
+	edge.Children(func() {
+		ui.Show(func() bool { return progress.Get() > 0 }, func() {
+			ui.Column().Style(s.Width(s.Fill), s.MarginTop(func() float32 { return (progress.Get() - 1) * minHeight })).Children(draw)
+
 		})
+	})
+	for _, fn := range onVisible {
+		ui.Effect(func() { fn(progress.Get() == 1) })
 	}
-	return progress == 1
 }
 
 // 苹果系统保留原生按钮，其他桌面平台由顶栏绘制按钮以同步显隐。
@@ -131,91 +186,86 @@ const ownControls = runtime.GOOS == "windows" || runtime.GOOS == "linux"
 
 // titleBar draws the title bar under the window's controls: the host,
 // the tabs, and the buttons of the command palette and a new tab.
-func (a *App) titleBar(c *ui.Context, k *colors) {
-	bar := c.TitleBar()
+func (a *App) titleBar(k *colors) {
+	c := ui.Current()
+	bar := c.TitleBar().Get()
 	left := bar.Left
 	if left == 0 {
 		left = 12 // in full screen, or beside no controls
 	} else {
 		left += 14
 	}
-	ui.Row(c).Height(titleH).Padding(0, max(bar.Right, 10), 0, left).Gap(14).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row().Style(s.Height(titleH), s.Padding(0, max(bar.Right, 10), 0, left), s.Gap(14), s.Align(s.Center)).DragWindow().Children(func() {
 		if prefs.VerticalTabs {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				label := "Hide Sidebar"
 				if a.verticalTabsHidden {
 					label = "Show Sidebar"
 				}
-				if iconButton(c, k, "panel-left", label, 28, 16).Tooltip(label).Clicked() {
+				iconButton(k, "panel-left", label, 28, 16).Tooltip(label).OnClick(func() {
 					a.verticalTabsHidden = !a.verticalTabsHidden
-				}
-				a.hostChip(c, k)
+					a.refresh()
+				})
+				a.hostChip(k)
 			})
 		} else {
-			a.hostChip(c, k)
-			a.tabStrip(c, k)
+			a.hostChip(k)
+			a.tabBarView(func() { a.tabStrip(k) })
 		}
 		// The title bar between the tabs and the buttons, which drags the
 		// window, and a double click on which zooms it.
-		ui.Spacer(c).MinWidth(titleFree - 14)
-		ui.Row(c).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if iconButton(c, k, "command", "Command Palette", 30, 17).Tooltip(tip("Command Palette", &cmdPalette)).Clicked() {
+		ui.Spacer().Style(s.MinWidth(titleFree - 14))
+		ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			iconButton(k, "command", "Command Palette", 30, 17).Tooltip(tip("Command Palette", &cmdPalette)).OnClick(func() {
 				a.openPalette()
-			}
-			if iconButton(c, k, "plus", "New Tab", 30, 19).Tooltip(tip("New Tab", &cmdNewTab)).Clicked() {
+			})
+			iconButton(k, "plus", "New Tab", 30, 19).Tooltip(tip("New Tab", &cmdNewTab)).OnClick(func() {
 				a.newTab(a.currentDir())
-			}
+			})
 		})
-		a.windowControls(c, k)
+		a.windowControls(k)
 	})
 }
 
 // windowControls draws the buttons that minimize, maximize and close the
 // window, when it has none of its own: they are the title bar's other
 // buttons, and close's face turns red, as Windows has it.
-func (a *App) windowControls(c *ui.Context, k *colors) {
+func (a *App) windowControls(k *colors) {
 	win := a.win
 	if !ownControls || win == nil || win.IsFullScreen() {
 		return
 	}
 	maximized := win.IsMaximized()
-	ui.Row(c).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Box(c).Size(1, 16).Margin(0, 6).Background(k.tabSep)
-		if iconButton(c, k, "minus", "Minimize", 30, 16).Tooltip("Minimize").Clicked() {
+	ui.Row().Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Box().Style(s.Width(1), s.Height(16), s.Margin(0, 6), s.Background(k.tabSep))
+		iconButton(k, "minus", "Minimize", 30, 16).Tooltip("Minimize").OnClick(func() {
 			win.Minimize()
-		}
+		})
 		glyph, label := "square", "Maximize"
 		if maximized {
 			glyph, label = "copy", "Restore"
 		}
-		if iconButton(c, k, glyph, label, 30, 13).Tooltip(label).Clicked() {
+		iconButton(k, glyph, label, 30, 13).Tooltip(label).OnClick(func() {
 			if maximized {
 				win.Unmaximize()
 			} else {
 				win.Maximize()
 			}
-		}
-		b := ui.Box(c).Size(30, 30).Center().Radius(30 / 2.6).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("Close").Tooltip("Close")
-		col := k.iconMuted
-		if b.Pressed() {
-			b.Background(closeRed.Alpha(0.8))
-			col = ui.Hex("#ffffff")
-		} else if b.Hovered() {
-			b.Background(closeRed)
-			col = ui.Hex("#ffffff")
-		}
-		b.Transition(ui.ElementTransition{Colors: true, Duration: 120 * time.Millisecond})
-		b.Children(func() {
-			ui.Icon(c, icon("x")).Size(17, 17).TextColor(col)
 		})
-		if b.Clicked() {
+		b := ui.Box().Style(s.Width(30), s.Height(30), s.Align(s.Center), s.Justify(s.Center), s.Radius(30/2.6), s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label("Close").Tooltip("Close")
+		col := k.iconMuted
+		b.Style(s.Hover(s.Background(closeRed)), s.Pressed(s.Background(closeRed.Alpha(0.8))))
+		b.Children(func() {
+			ui.Icon(icon("x")).Style(s.Width(17), s.Height(17), s.TextColor(col))
+		})
+		b.OnClick(func() {
 			win.Close()
-		}
+		})
 	})
 }
 
 // closeRed is the face of the close button under the pointer: Windows 11's.
-var closeRed = ui.Hex("#c42b1c")
+var closeRed = s.Hex("#c42b1c")
 
 // tip is the tooltip of a button that runs a command: its label and its
 // keys.
@@ -229,73 +279,80 @@ func tip(label string, cmd *command) string {
 
 // iconButton is a borderless button of an icon, with a face on hover;
 // label names it for screen readers and its tooltip.
-func iconButton(c *ui.Context, k *colors, name, label string, size, iconSize float32) ui.Element {
-	b := ui.Box(c).Size(size, size).Center().Radius(size / 2.6).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label)
-	if b.Pressed() {
-		b.Background(k.pressed)
-	} else if b.Hovered() {
-		b.Background(k.hover)
-	}
-	b.Transition(ui.ElementTransition{Colors: true, Duration: 120 * time.Millisecond})
+func iconButton(k *colors, name, label string, size, iconSize float32) ui.Element {
+	b := ui.Box().Style(s.Width(size), s.Height(size), s.Align(s.Center), s.Justify(s.Center), s.Radius(size/2.6), s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label(label)
+	b.Style(s.Hover(s.Background(k.hover)), s.Pressed(s.Background(k.pressed)))
 	col := k.iconMuted
-	if b.Hovered() {
-		col = k.text
-	}
 	b.Children(func() {
-		ui.Icon(c, icon(name)).Size(iconSize, iconSize).TextColor(col)
+		ui.Icon(icon(name)).Style(s.Width(iconSize), s.Height(iconSize), s.TextColor(col))
 	})
 	return b
 }
 
 // tabContent lays out the panes of a tab, or the one zoomed.
-func (a *App) tabContent(c *ui.Context, k *colors, t *Tab) {
+func (a *App) tabContent(k *colors, t *Tab) {
 	if t.Zoom != nil {
-		a.paneCard(c, k, t, t.Zoom).Grow(1)
+		a.paneCard(k, t, t.Zoom).Style(s.Grow(1))
 		return
 	}
-	a.node(c, k, t, t.Root).Grow(1)
+	a.node(k, t, t.Root).Style(s.Grow(1))
 }
 
 // node lays out a node of the tree of splits.
-func (a *App) node(c *ui.Context, k *colors, t *Tab, n *Node) ui.Element {
+func (a *App) node(k *colors, t *Tab, n *Node) ui.Element {
 	if n.Pane != nil {
-		return a.paneCard(c, k, t, n.Pane)
+		return a.paneCard(k, t, n.Pane)
 	}
 	var box ui.Element
 	if n.Vertical {
-		box = ui.Column(c.Key(n.ID))
+		box = ui.Column().Key(n.ID)
 	} else {
-		box = ui.Row(c.Key(n.ID))
+		box = ui.Row().Key(n.ID)
 	}
-	box.MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
-	bounds := box.Bounds()
+	box.Style(s.MinWidth(0), s.MinHeight(0), s.Align(s.Stretch))
 	// The tree may change as its panes build, as a split: build the
 	// children it has now.
-	first, second, ratio := n.A, n.B, n.Ratio
+	first, second := n.A, n.B
+	ratio := ui.NewSignal(n.Ratio)
 	box.Children(func() {
-		a.node(c, k, t, first).Grow(ratio).Basis(0).MinWidth(0).MinHeight(0)
-		div := ui.Box(c.Key("divider")).Role(ui.RoleSplitter).Label("Divider")
+		a.node(k, t, first).Style(s.Grow(ratio), s.Basis(0), s.MinWidth(0), s.MinHeight(0))
+		div := ui.Box().Key("divider").Role(ui.RoleSplitter).Label("Divider")
 		if n.Vertical {
-			div.Height(gap).Cursor(ui.CursorResizeRow)
+			div.Style(s.Height(gap), s.Cursor(s.CursorResizeRow))
 		} else {
-			div.Width(gap).Cursor(ui.CursorResizeColumn)
+			div.Style(s.Width(gap), s.Cursor(s.CursorResizeColumn))
 		}
-		if dx, dy, ok := div.Dragged(); ok {
-			total := bounds.W - gap
-			d := dx
-			if n.Vertical {
-				total, d = bounds.H-gap, dy
+		var last ui.Point
+		div.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Button != 0 {
+				return
 			}
-			if total > 0 {
-				n.Ratio = min(max(n.Ratio+d/total, 0.08), 0.92)
+			switch ev.Kind {
+			case ui.PointerPress:
+				last = ev.Window
+				if ev.Clicks == 2 {
+					n.Ratio = 0.5
+					ratio.Set(n.Ratio)
+					a.saveDue = true
+				}
+			case ui.PointerMove:
+				bounds := box.Bounds()
+				total, d := bounds.W-gap, ev.Window.X-last.X
+				if n.Vertical {
+					total, d = bounds.H-gap, ev.Window.Y-last.Y
+				}
+				last = ev.Window
+				if total > 0 {
+					n.Ratio = min(max(n.Ratio+d/total, 0.08), 0.92)
+					ratio.Set(n.Ratio)
+					a.saveDue = true
+				}
+			case ui.PointerRelease:
 				a.changed()
 			}
-		}
-		if div.DoubleClicked() {
-			n.Ratio = 0.5
-			a.changed()
-		}
-		if div.Hovered() || div.Dragging() || div.Pressed() {
+		})
+		div.Style(s.Opacity(0), s.Hover(s.Opacity(1)), s.Pressed(s.Opacity(1)))
+		{
 			div.Draw(func(p *ui.Painter, r ui.Rect) {
 				if n.Vertical {
 					p.Fill(ui.Rect{X: r.X + r.W/2 - 18, Y: r.Y + r.H/2 - 1.5, W: 36, H: 3}, k.iconMuted.Alpha(0.6), 1.5)
@@ -304,114 +361,120 @@ func (a *App) node(c *ui.Context, k *colors, t *Tab, n *Node) ui.Element {
 				}
 			})
 		}
-		a.node(c, k, t, second).Grow(1 - ratio).Basis(0).MinWidth(0).MinHeight(0)
+		a.node(k, t, second).Style(s.Grow(func() float32 { return 1 - ratio.Get() }), s.Basis(0), s.MinWidth(0), s.MinHeight(0))
 	})
 	return box
 }
 
 // paneCard draws a pane: a card with a header over its terminal.
-func (a *App) paneCard(c *ui.Context, k *colors, t *Tab, p *Pane) ui.Element {
+func (a *App) paneCard(k *colors, t *Tab, p *Pane) ui.Element {
 	focused := t.Focus == p
-	card := ui.Column(c.Key(p.ID)).Radius(cardR).Clip().MinWidth(0).MinHeight(0)
-	bg, border, shadow := k.card, k.cardBorder, k.shadow
-	if focused {
-		bg, border, shadow = k.cardFocused, k.cardBorderFocused, k.shadowFocused
-	}
-	// 卡片也随背景的不透明度变淡，终端才能透出背后的渐变和桌面。
-	bg = bg.Alpha(opacity())
-	card.Background(bg).Border(1, border).
-		Shadow(0, 1, 2, 0, shadow).
-		Shadow(0, 6, 22, -2, shadow)
-	card.Transition(ui.ElementTransition{Colors: true, Duration: 160 * time.Millisecond})
-	hovered := card.Hovered()
-	// 点击内边距会清空键盘焦点，即使窗格已经高亮也要重新聚焦。
-	if (card.Pressed() || card.Clicked()) && !card.FocusWithin() {
-		if t.Focus != p {
-			t.setFocus(p)
+	card := ui.Column().Key(p.ID).Style(s.Radius(cardR), s.Overflow(s.Clip), s.MinWidth(0), s.MinHeight(0))
+	card.Style(s.Dynamic(func() s.Attr {
+		a.sessionRevision.Get()
+		bg, border, shadow := k.card, k.cardBorder, k.shadow
+		if t.Focus == p {
+			bg, border, shadow = k.cardFocused, k.cardBorderFocused, k.shadowFocused
 		}
-		a.focusReq = p
-	}
+		return s.Of(s.Background(bg.Alpha(opacity())), s.BorderWidth(1), s.BorderColor(border), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: shadow}, s.BoxShadow{Y: 6, Blur: 22, Spread: -2, Color: shadow}))
+	}))
+	hovered := ui.NewSignal(false)
+	card.OnHover(hovered.Set)
+	card.OnClick(func() {
+		if !card.FocusWithin() {
+			a.focusPane(t, p)
+		}
+	})
+	card.Draw(func(_ *ui.Painter, r ui.Rect) { p.bounds = r })
 	p.terminalBounds = ui.Rect{}
 	card.Children(func() {
 		if prefs.PaneTitleMode == barAlways {
-			a.paneHeader(c, k, t, p, focused, hovered)
+			a.sessionView(func() { a.paneHeader(k, t, p, t.Focus == p, hovered) })
 		}
-		body := ui.Box(c).Grow(1).MinHeight(0).Padding(0, 5, 6, 5)
+		body := ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Padding(0, 5, 6, 5))
 		body.Children(func() {
 			if p.term == nil {
 				return
 			}
-			tv := terminal.View(c, p.term).Fill()
-			p.terminalBounds = tv.Bounds()
-			if a.focusReq == p && a.tab() == t {
-				tv.Focus()
+			tv := terminal.View(p.term).Style(s.Width(s.Fill), s.Height(s.Fill))
+			p.terminalView = tv
+			ui.OnCleanup(func() {
+				if p.terminalView == tv {
+					p.terminalView = ui.Element{}
+				}
+			})
+			tv.DrawOver(func(_ *ui.Painter, r ui.Rect) { p.terminalBounds = r })
+			ui.Effect(func() {
+				on := tv.Focused()
+				if on {
+					p.attention = false
+					if t.Focus != p {
+						t.setFocus(p)
+						a.saveDue = true
+						a.sessionsChanged()
+					}
+				}
+			})
+			if a.tab() == t && (a.focusReq == p || a.focusReq == nil && focused) && !a.paletteOpen && a.renaming == nil {
+				tv.AutoFocus()
 				a.focusReq = nil
 			}
-			if tv.Focused() && t.Focus != p {
-				t.setFocus(p)
-				a.changed()
-			}
-			if tv.Focused() {
-				p.attention = false
-			}
 		})
-		p.headerHover.draw(c, body, prefs.PaneTitleMode, 32, headerMinH, 0, func() { a.paneHeader(c, k, t, p, focused, hovered) })
+		p.headerHover.draw(body, prefs.PaneTitleMode, 32, headerMinH, 0, func() { a.sessionView(func() { a.paneHeader(k, t, p, t.Focus == p, hovered) }) })
 	})
-	p.bounds = card.Bounds()
+
 	return card
 }
 
 // paneHeader draws a pane's program, title and directory, its activity,
 // and its buttons.
-func (a *App) paneHeader(c *ui.Context, k *colors, t *Tab, p *Pane, focused, hovered bool) {
+func (a *App) paneHeader(k *colors, t *Tab, p *Pane, focused bool, hovered *ui.Signal[bool]) {
 	name, detail := p.label()
 	prog := programOf(p.info.Program)
 	if p.info.Idle || p.info.Program == "" {
 		prog = programOf(p.info.Shell)
 	}
-	h := ui.Row(c).MinHeight(headerMinH).Shrink(0).Padding(3, 8, 3, 12).Gap(7).AlignItems(ui.Center).MinWidth(0)
-	if h.DoubleClicked() {
-		t.setFocus(p)
-		a.toggleZoom()
-	}
-	if h.Clicked() {
-		t.setFocus(p)
-		a.focusReq = p
-	}
+	h := ui.Row().Style(s.MinHeight(headerMinH), s.NoShrink(true), s.Padding(3, 8, 3, 12), s.Gap(7), s.Align(s.Center), s.MinWidth(0))
+	h.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Kind == ui.PointerPress && ev.Clicks == 2 {
+			t.setFocus(p)
+			a.toggleZoom()
+		}
+	})
+	h.OnClick(func() {
+		a.focusPane(t, p)
+	})
 	h.Children(func() {
-		ui.Icon(c, icon(prog.Glyph)).Size(14.5, 14.5).TextColor(k.text)
-		ui.Row(c).Grow(1).MinWidth(0).Gap(5).AlignItems(ui.Center).ClipX().
-			Font(termFont.Family).FontSize(termFont.Size).Children(func() {
-			ui.Text(c, name).FontWeight(600).TextColor(k.text).SingleLine().Ellipsis("…").Shrink(0).MaxWidthPercent(80)
+		ui.Icon(icon(prog.Glyph)).Style(s.Width(14.5), s.Height(14.5), s.TextColor(k.text))
+		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(5), s.Align(s.Center), s.Overflow(s.ClipX), s.Font(termFont.Family), s.FontSize(termFont.Size)).Children(func() {
+			ui.Text(name).Style(s.FontWeight(600), s.TextColor(k.text), s.SingleLine(true), s.Ellipsis("…"), s.NoShrink(true), s.MaxWidth(s.Percent(80)))
 			if detail != "" {
-				ui.Text(c, detail).FontWeight(500).TextColor(k.text.Alpha(0.86)).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+				ui.Text(detail).Style(s.FontWeight(500), s.TextColor(k.text.Alpha(0.86)), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0))
 			}
-			a.activityBadge(c, k, p)
+			a.activityBadge(k, p)
 		})
-		show := focused || hovered
-		ui.Row(c).Gap(1).AlignItems(ui.Center).Opacity(map[bool]float32{true: 1, false: 0}[show]).Children(func() {
-			if !show {
-				return
-			}
-			if iconButton(c, k, "columns-2", "Split Right", 26, 16).Tooltip(tip("Split Right", &cmdSplitRight)).Clicked() {
-				t.setFocus(p)
-				a.split(false)
-			}
-			if iconButton(c, k, "rows-2", "Split Down", 26, 16).Tooltip(tip("Split Down", &cmdSplitDown)).Clicked() {
-				t.setFocus(p)
-				a.split(true)
-			}
-			zoom, label := "maximize-2", "Zoom"
-			if t.Zoom == p {
-				zoom, label = "minimize-2", "Unzoom"
-			}
-			if iconButton(c, k, zoom, "Zoom", 26, 16).Tooltip(tip(label, &cmdZoom)).Clicked() {
-				t.setFocus(p)
-				a.toggleZoom()
-			}
-			if iconButton(c, k, "x", "Close Pane", 26, 17).Tooltip(tip("Close Pane", &cmdClosePane)).Clicked() {
-				a.later(c, func() { a.closePane(p) })
-			}
+		ui.Row().Style(s.Gap(1), s.Align(s.Center)).Children(func() {
+			ui.Show(func() bool { return focused || hovered.Get() }, func() {
+				iconButton(k, "columns-2", "Split Right", 26, 16).Tooltip(tip("Split Right", &cmdSplitRight)).OnClick(func() {
+					t.setFocus(p)
+					a.split(false)
+				})
+				iconButton(k, "rows-2", "Split Down", 26, 16).Tooltip(tip("Split Down", &cmdSplitDown)).OnClick(func() {
+					t.setFocus(p)
+					a.split(true)
+				})
+				zoom, label := "maximize-2", "Zoom"
+				if t.Zoom == p {
+					zoom, label = "minimize-2", "Unzoom"
+				}
+				iconButton(k, zoom, "Zoom", 26, 16).Tooltip(tip(label, &cmdZoom)).OnClick(func() {
+					t.setFocus(p)
+					a.toggleZoom()
+				})
+				iconButton(k, "x", "Close Pane", 26, 17).Tooltip(tip("Close Pane", &cmdClosePane)).OnClick(func() {
+					a.later(func() { a.closePane(p) })
+				})
+			})
 		})
 	})
 }
@@ -426,7 +489,8 @@ const (
 	statusAttention               // done or ringing out of sight
 )
 
-func (a *App) statusOf(c *ui.Context, p *Pane) status {
+func (a *App) statusOf(p *Pane) status {
+	c := ui.Current()
 	if p.attention {
 		return statusAttention
 	}
@@ -449,7 +513,7 @@ func (a *App) statusOf(c *ui.Context, p *Pane) status {
 	}
 	last := time.Unix(0, p.lastData.Load())
 	if since := c.Now().Sub(last); since < activeFor {
-		c.After(activeFor - since)
+		ui.OnCleanup(c.After(activeFor-since, a.sessionsChanged))
 		return statusRunning
 	}
 	return statusQuiet
@@ -457,20 +521,20 @@ func (a *App) statusOf(c *ui.Context, p *Pane) status {
 
 // activityBadge shows what a pane does: a pulse while its program
 // prints, a dot when it asks for attention.
-func (a *App) activityBadge(c *ui.Context, k *colors, p *Pane) {
-	switch a.statusOf(c, p) {
+func (a *App) activityBadge(k *colors, p *Pane) {
+	switch a.statusOf(p) {
 	case statusRunning:
-		activityDot(c, k.busy, 6)
+		activityDot(k.busy, 6)
 	case statusAttention:
-		ui.Box(c).Size(7, 7).Radius(4).Background(k.attention).Margin(0, 0, 0, 2).Tooltip("Needs attention")
+		ui.Box().Style(s.Width(7), s.Height(7), s.Radius(4), s.Background(k.attention), s.Margin(0, 0, 0, 2)).Tooltip("Needs attention")
 	}
 }
 
 // activityDot is the dot of a program printing: a solid dot in a soft
 // halo. It does not animate, as drawing frames all along would cost more
 // than it tells.
-func activityDot(c *ui.Context, col ui.Color, size float32) ui.Element {
-	e := ui.Box(c).Size(size+6, size+6).Margin(0, 0, 0, 1).Tooltip("Printing")
+func activityDot(col s.Color, size float32) ui.Element {
+	e := ui.Box().Style(s.Width(size+6), s.Height(size+6), s.Margin(0, 0, 0, 1)).Tooltip("Printing")
 	e.Draw(func(p *ui.Painter, r ui.Rect) {
 		cx, cy := r.X+r.W/2, r.Y+r.H/2
 		halo := size/2 + 2.5
@@ -481,16 +545,16 @@ func activityDot(c *ui.Context, col ui.Color, size float32) ui.Element {
 }
 
 // errorBanner shows what went wrong with the server.
-func (a *App) errorBanner(c *ui.Context, k *colors) {
-	ui.Overlay(c, func() {
-		ui.Row(c).Absolute().Bottom(18).Left(0).Right(0).Justify(ui.Center).PassThrough().Children(func() {
-			ui.Row(c).Gap(10).Padding(8, 10, 8, 14).Radius(12).Background(k.panel).Border(1, k.panelBorder).
-				Shadow(0, 8, 24, 0, k.shadowFocused).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(8, 8).Radius(4).Background(ui.Hex("#ef4444"))
-				ui.Text(c, a.err).FontSize(uiFontSize(12.5)).TextColor(k.text).MaxWidth(520)
-				if iconButton(c, k, "x", "Dismiss", 22, 14).Clicked() {
+func (a *App) errorBanner(k *colors) {
+	ui.Overlay(func() {
+		ui.Row().Style(s.Position(s.Absolute), s.Bottom(18), s.Left(0), s.Right(0), s.Justify(s.Center)).PassThrough(true).Children(func() {
+			ui.Row().Style(s.Gap(10), s.Padding(8, 10, 8, 14), s.Radius(12), s.Background(k.panel), s.BorderWidth(1), s.BorderColor(k.panelBorder), s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: k.shadowFocused}), s.Align(s.Center)).Children(func() {
+				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Hex("#ef4444")))
+				ui.Text(a.err).Style(s.FontSize(uiFontSize(12.5)), s.TextColor(k.text), s.MaxWidth(520))
+				iconButton(k, "x", "Dismiss", 22, 14).OnClick(func() {
 					a.err = ""
-				}
+					a.refresh()
+				})
 			})
 		})
 	})

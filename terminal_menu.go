@@ -6,77 +6,42 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/gorexmenu"
+
+	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/applog"
 )
 
-func (a *App) terminalMenuPane(x, y float32) *Pane {
-	tab := a.tab()
-	if tab == nil || a.titleHover.bounds.Contains(x, y) || a.paletteOpen || a.hostOpen {
-		return nil
-	}
-	for _, pane := range tab.panes() {
-		if !pane.closed && (tab.Zoom == nil || tab.Zoom == pane) && !pane.headerHover.bounds.Contains(x, y) && pane.terminalBounds.Contains(x, y) {
-			return pane
+// 终端在自带菜单末尾调用此函数，操作始终指向发起右键的窗格。
+func (a *App) terminalMenu(p *Pane) func(*ui.Menu) {
+	return func(m *ui.Menu) {
+		text := settingsStringsFor(a.settingsLocale)
+		run := func(fn func()) func() {
+			return func() {
+				a.later(func() {
+					if !p.closed && p.Tab == a.tab() {
+						fn()
+					}
+				})
+			}
 		}
-	}
-	return nil
-}
-
-// terminalMenuItems returns the app's groups of items of the context menu
-// at x, y: a Split submenu and a Tab submenu acting on the pane there in
-// one group, then Open Directory in a group of its own.
-func (a *App) terminalMenuItems(x, y float32) [][]gorexmenu.Item {
-	if a.petContains(x, y) {
-		return nil
-	}
-	pane := a.terminalMenuPane(x, y)
-	if pane == nil {
-		return nil
-	}
-	text := settingsStringsFor(a.settingsLocale)
-	splitItem := gorexmenu.Item{
-		Label: text.split, Submenu: []gorexmenu.Item{
-			{Label: text.renameTitle, Run: func() {
-				a.do(func() { a.startRename() })
-			}},
-			{Label: text.splitUp, Run: func() {
-				a.do(func() { a.splitPane(pane, true, true) })
-			}},
-			{Label: text.splitDown, Run: func() {
-				a.do(func() { a.splitPane(pane, true, false) })
-			}},
-			{Label: text.splitLeft, Run: func() {
-				a.do(func() { a.splitPane(pane, false, true) })
-			}},
-			{Label: text.splitRight, Run: func() {
-				a.do(func() { a.splitPane(pane, false, false) })
-			}},
-			{Label: text.closePane, Run: func() {
-				a.do(func() { a.closePane(pane) })
-			}},
-		},
-	}
-	tabItem := gorexmenu.Item{
-		Label: text.tab, Submenu: []gorexmenu.Item{
-			{Label: text.renameTabTitle, Run: func() {
-				a.do(func() { a.startRename() })
-			}},
-			{Label: text.closeTab, Run: func() {
-				a.do(func() { a.closeTab(pane.Tab) })
-			}},
-			{Label: text.newTab, Run: func() {
-				a.do(func() { a.newTab(a.paneDir(pane)) })
-			}},
-		},
-	}
-	return [][]gorexmenu.Item{
-		{splitItem, tabItem},
-		{
-			{Label: text.openDirectory, Run: func() { a.openPaneDirectory(pane, text) }},
-			{Label: text.openConfig, Run: func() { a.openSettings() }},
-		},
+		m.Separator()
+		m.Submenu(text.split, func(menu *ui.Menu) {
+			menu.Item(text.renameTitle).OnClick(run(a.startRename))
+			menu.Item(text.splitUp).OnClick(run(func() { a.splitPane(p, true, true) }))
+			menu.Item(text.splitDown).OnClick(run(func() { a.splitPane(p, true, false) }))
+			menu.Item(text.splitLeft).OnClick(run(func() { a.splitPane(p, false, true) }))
+			menu.Item(text.splitRight).OnClick(run(func() { a.splitPane(p, false, false) }))
+			menu.Item(text.closePane).OnClick(run(func() { a.closePane(p) }))
+		})
+		m.Submenu(text.tab, func(menu *ui.Menu) {
+			menu.Item(text.renameTabTitle).OnClick(run(a.startRename))
+			menu.Item(text.closeTab).OnClick(run(func() { a.closeTab(p.Tab) }))
+			menu.Item(text.newTab).OnClick(run(func() { a.newTab(a.paneDir(p)) }))
+		})
+		m.Separator()
+		m.Item(text.openDirectory).OnClick(run(func() { a.openPaneDirectory(p, text) }))
+		m.Item(text.openConfig).OnClick(run(func() { cmdSettings.Run(a) }))
 	}
 }
 

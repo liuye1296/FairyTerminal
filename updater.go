@@ -53,7 +53,7 @@ func setUpdateStatus(checking bool, text string, isErr bool) {
 	updateStatusMu.Unlock()
 
 	if win := settingsWindow; win != nil {
-		win.Update(func() {})
+		win.Update(func() { settingsViewCurrent.refresh() })
 	}
 }
 

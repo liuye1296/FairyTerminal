@@ -6,6 +6,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo/plugins/terminal"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,102 +14,102 @@ import (
 type colors struct {
 	// The window's background: a gradient from top through mid to bottom,
 	// and a tint toward the right.
-	bgTop, bgMid, bgLow, bgBottom, bgTint ui.Color
+	bgTop, bgMid, bgLow, bgBottom, bgTint s.Color
 
-	card, cardFocused, cardBorder, cardBorderFocused ui.Color
-	shadow, shadowFocused                            ui.Color
+	card, cardFocused, cardBorder, cardBorderFocused s.Color
+	shadow, shadowFocused                            s.Color
 
-	text, textMuted, textFaint, iconMuted ui.Color
-	hover, pressed                        ui.Color
+	text, textMuted, textFaint, iconMuted s.Color
+	hover, pressed                        s.Color
 
-	track, trackBorder, tabActive, tabSep ui.Color
-	tileRim                               ui.Color
+	track, trackBorder, tabActive, tabSep s.Color
+	tileRim                               s.Color
 
-	busy, attention, exited ui.Color
+	busy, attention, exited s.Color
 
-	panel, panelBorder, panelSel, backdrop ui.Color
-	settingsBackground, settingsSidebar    ui.Color
+	panel, panelBorder, panelSel, backdrop s.Color
+	settingsBackground, settingsSidebar    s.Color
 }
 
 // 浅色默认主题：冷雾冰灰素颜配色。
 var lightColors = colors{
-	bgTop:    ui.Hex("#f5f8fb"),
-	bgMid:    ui.Hex("#e9eff5"),
-	bgLow:    ui.Hex("#dee6ef"),
-	bgBottom: ui.Hex("#d4dfe9"),
-	bgTint:   ui.RGBA(148, 174, 202, 0.22),
+	bgTop:    s.Hex("#f5f8fb"),
+	bgMid:    s.Hex("#e9eff5"),
+	bgLow:    s.Hex("#dee6ef"),
+	bgBottom: s.Hex("#d4dfe9"),
+	bgTint:   s.RGBA(148, 174, 202, 0.22),
 
-	card:              ui.RGBA(239, 243, 247, 0.50),
-	cardFocused:       ui.RGBA(239, 243, 247, 0.74),
-	cardBorder:        ui.RGBA(31, 38, 46, 0.16),
-	cardBorderFocused: ui.RGBA(69, 107, 150, 0.68),
-	shadow:            ui.RGBA(31, 38, 46, 0.07),
-	shadowFocused:     ui.RGBA(31, 38, 46, 0.12),
+	card:              s.RGBA(239, 243, 247, 0.50),
+	cardFocused:       s.RGBA(239, 243, 247, 0.74),
+	cardBorder:        s.RGBA(31, 38, 46, 0.16),
+	cardBorderFocused: s.RGBA(69, 107, 150, 0.68),
+	shadow:            s.RGBA(31, 38, 46, 0.07),
+	shadowFocused:     s.RGBA(31, 38, 46, 0.12),
 
-	text:      ui.Hex("#1f262e"),
-	textMuted: ui.Hex("#55606d"),
-	textFaint: ui.Hex("#7a8592"),
-	iconMuted: ui.Hex("#647180"),
-	hover:     ui.RGBA(31, 38, 46, 0.06),
-	pressed:   ui.RGBA(31, 38, 46, 0.12),
+	text:      s.Hex("#1f262e"),
+	textMuted: s.Hex("#55606d"),
+	textFaint: s.Hex("#7a8592"),
+	iconMuted: s.Hex("#647180"),
+	hover:     s.RGBA(31, 38, 46, 0.06),
+	pressed:   s.RGBA(31, 38, 46, 0.12),
 
-	track:       ui.RGBA(239, 243, 247, 0.68),
-	trackBorder: ui.RGBA(31, 38, 46, 0.14),
-	tabActive:   ui.RGBA(245, 248, 251, 0.96),
-	tabSep:      ui.RGBA(31, 38, 46, 0.14),
-	tileRim:     ui.RGBA(245, 248, 251, 0.92),
+	track:       s.RGBA(239, 243, 247, 0.68),
+	trackBorder: s.RGBA(31, 38, 46, 0.14),
+	tabActive:   s.RGBA(245, 248, 251, 0.96),
+	tabSep:      s.RGBA(31, 38, 46, 0.14),
+	tileRim:     s.RGBA(245, 248, 251, 0.92),
 
-	busy:      ui.Hex("#387d6b"),
-	attention: ui.Hex("#967438"),
-	exited:    ui.Hex("#7c8896"),
+	busy:      s.Hex("#387d6b"),
+	attention: s.Hex("#967438"),
+	exited:    s.Hex("#7c8896"),
 
-	panel:       ui.RGBA(242, 246, 250, 0.97),
-	panelBorder: ui.RGBA(31, 38, 46, 0.10),
-	panelSel:    ui.RGBA(69, 107, 150, 0.14),
-	backdrop:    ui.RGBA(31, 38, 46, 0.06),
+	panel:       s.RGBA(242, 246, 250, 0.97),
+	panelBorder: s.RGBA(31, 38, 46, 0.10),
+	panelSel:    s.RGBA(69, 107, 150, 0.14),
+	backdrop:    s.RGBA(31, 38, 46, 0.06),
 
-	settingsBackground: ui.Hex("#eff3f7"),
-	settingsSidebar:    ui.Hex("#e5ebf2"),
+	settingsBackground: s.Hex("#eff3f7"),
+	settingsSidebar:    s.Hex("#e5ebf2"),
 }
 
 // 深色默认主题取自 ELY 的 Dracula 配色。
 var darkColors = colors{
-	bgTop:    ui.Hex("#2d2f3e"),
-	bgMid:    ui.Hex("#282a36"),
-	bgLow:    ui.Hex("#242631"),
-	bgBottom: ui.Hex("#21222c"),
+	bgTop:    s.Hex("#2d2f3e"),
+	bgMid:    s.Hex("#282a36"),
+	bgLow:    s.Hex("#242631"),
+	bgBottom: s.Hex("#21222c"),
 
-	card:              ui.RGBA(33, 34, 44, 0.4),
-	cardFocused:       ui.RGBA(68, 71, 90, 0.5),
-	cardBorder:        ui.RGBA(248, 248, 242, 0.06),
-	cardBorderFocused: ui.RGBA(189, 147, 249, 0.5),
-	shadow:            ui.RGBA(0, 0, 0, 0.25),
-	shadowFocused:     ui.RGBA(0, 0, 0, 0.4),
+	card:              s.RGBA(33, 34, 44, 0.4),
+	cardFocused:       s.RGBA(68, 71, 90, 0.5),
+	cardBorder:        s.RGBA(248, 248, 242, 0.06),
+	cardBorderFocused: s.RGBA(189, 147, 249, 0.5),
+	shadow:            s.RGBA(0, 0, 0, 0.25),
+	shadowFocused:     s.RGBA(0, 0, 0, 0.4),
 
-	text:      ui.Hex("#f8f8f2"),
-	textMuted: ui.Hex("#b9bac6"),
-	textFaint: ui.Hex("#8a8c9e"),
-	iconMuted: ui.Hex("#9a9cae"),
-	hover:     ui.RGBA(248, 248, 242, 0.08),
-	pressed:   ui.RGBA(248, 248, 242, 0.14),
+	text:      s.Hex("#f8f8f2"),
+	textMuted: s.Hex("#b9bac6"),
+	textFaint: s.Hex("#8a8c9e"),
+	iconMuted: s.Hex("#9a9cae"),
+	hover:     s.RGBA(248, 248, 242, 0.08),
+	pressed:   s.RGBA(248, 248, 242, 0.14),
 
-	track:       ui.RGBA(33, 34, 44, 0.45),
-	trackBorder: ui.RGBA(248, 248, 242, 0.07),
-	tabActive:   ui.RGBA(68, 71, 90, 0.75),
-	tabSep:      ui.RGBA(248, 248, 242, 0.14),
-	tileRim:     ui.RGBA(248, 248, 242, 0.18),
+	track:       s.RGBA(33, 34, 44, 0.45),
+	trackBorder: s.RGBA(248, 248, 242, 0.07),
+	tabActive:   s.RGBA(68, 71, 90, 0.75),
+	tabSep:      s.RGBA(248, 248, 242, 0.14),
+	tileRim:     s.RGBA(248, 248, 242, 0.18),
 
-	busy:      ui.Hex("#50fa7b"),
-	attention: ui.Hex("#f1fa8c"),
-	exited:    ui.Hex("#6272a4"),
+	busy:      s.Hex("#50fa7b"),
+	attention: s.Hex("#f1fa8c"),
+	exited:    s.Hex("#6272a4"),
 
-	panel:       ui.RGBA(33, 34, 44, 0.97),
-	panelBorder: ui.RGBA(248, 248, 242, 0.1),
-	panelSel:    ui.RGBA(189, 147, 249, 0.2),
-	backdrop:    ui.RGBA(0, 0, 0, 0.22),
+	panel:       s.RGBA(33, 34, 44, 0.97),
+	panelBorder: s.RGBA(248, 248, 242, 0.1),
+	panelSel:    s.RGBA(189, 147, 249, 0.2),
+	backdrop:    s.RGBA(0, 0, 0, 0.22),
 
-	settingsBackground: ui.Hex("#21222c"),
-	settingsSidebar:    ui.Hex("#2d2f3e"),
+	settingsBackground: s.Hex("#21222c"),
+	settingsSidebar:    s.Hex("#2d2f3e"),
 }
 
 func appearanceMode(dark bool) themeMode {
@@ -125,11 +126,20 @@ func uiFontSize(size float32) float32 {
 }
 
 // applyWindowTheme 用同一套终端配色绘制窗口和原生控件。
-func applyWindowTheme(c *ui.Context) *colors {
-	current := c.Theme()
-	mode := appearanceMode(current.Dark)
-	// Linux 下右键菜单等原生 GTK 控件跟着窗口的浅色/深色走。
-	syncNativeTheme(mode == darkMode)
+func applyWindowTheme() *colors {
+	c := ui.Current()
+	light, l := windowTheme(lightMode, ui.LightTheme())
+	dark, d := windowTheme(darkMode, ui.DarkTheme())
+	c.SetThemes(l, d)
+	isDark := c.Theme().Dark
+	syncNativeTheme(isDark)
+	if isDark {
+		return dark
+	}
+	return light
+}
+
+func windowTheme(mode themeMode, current *ui.Theme) (*colors, *ui.Theme) {
 	stock := &lightColors
 	if mode == darkMode {
 		stock = &darkColors
@@ -147,8 +157,7 @@ func applyWindowTheme(c *ui.Context) *colors {
 			widgets.Text = lightColors.text
 			widgets.TextMuted = lightColors.textMuted
 		}
-		c.SetTheme(&widgets)
-		return stock
+		return stock, &widgets
 	}
 
 	bg, fg := theme.Background, theme.Foreground
@@ -195,7 +204,7 @@ func applyWindowTheme(c *ui.Context) *colors {
 	pressed := bg.Mix(accent, 0.26)
 
 	widgets := *current
-	widgets.Dark = luminance(bg) < 0.179
+	widgets.Dark = mode == darkMode
 	widgets.FontSize = interfaceSizeValue()
 	widgets.Background = bg
 	widgets.Surface, widgets.SurfaceHover, widgets.SurfacePressed = surface, highlight, pressed
@@ -205,7 +214,6 @@ func applyWindowTheme(c *ui.Context) *colors {
 	widgets.Selection, widgets.Focus = selection.Alpha(0.38), accent
 	widgets.Inverse, widgets.InverseText, widgets.Scrollbar = fg, bg, faint.Alpha(0.65)
 	widgets.Danger, widgets.Warning, widgets.Success = theme.Palette[1], theme.Palette[3], theme.Palette[2]
-	c.SetTheme(&widgets)
 
 	bgTop, bgMid, bgLow, bgBottom, bgTint := bg.Mix(fg, 0.08), bg, bg.Mix(accent, 0.08), bg.Mix(accent, 0.16), accent.Alpha(0.09)
 	if builtin != nil && builtin.terminalTheme(mode) != nil {
@@ -259,16 +267,16 @@ func applyWindowTheme(c *ui.Context) *colors {
 		busy: widgets.Success, attention: widgets.Warning, exited: faint,
 		panel: surface, panelBorder: border, panelSel: highlight, backdrop: stock.backdrop,
 		settingsBackground: bg, settingsSidebar: surface,
-	}
+	}, &widgets
 }
 
 type glassSurfaceSpec struct {
-	bgAlpha                             float32
-	cardBase, cardFocusedBase           ui.Color
-	cardAlpha, cardFocusedAlpha         float32
-	borderBase                          ui.Color
-	borderAlpha, borderFocusedAlpha     float32
-	tabActive                           ui.Color
+	bgAlpha                         float32
+	cardBase, cardFocusedBase       s.Color
+	cardAlpha, cardFocusedAlpha     float32
+	borderBase                      s.Color
+	borderAlpha, borderFocusedAlpha float32
+	tabActive                       s.Color
 }
 
 // glassSurfaceFor 按平台返回高透主题的材质降级参数：
@@ -276,10 +284,10 @@ type glassSurfaceSpec struct {
 // Windows 降级为加厚亚克力磨砂，防止模糊偏淡或关闭模糊时漏底看不清文字；
 // Linux 缺少窗口级毛玻璃模糊，默认采用干净的雾面实底，完全由用户手动调节不透明度。
 func glassSurfaceFor(goos string, mode themeMode) glassSurfaceSpec {
-	white := ui.RGBA(255, 255, 255, 1)
-	ink := ui.RGBA(15, 20, 25, 1)
-	darkCard := ui.RGBA(18, 20, 26, 1)
-	darkCardFocused := ui.RGBA(24, 27, 34, 1)
+	white := s.RGBA(255, 255, 255, 1)
+	ink := s.RGBA(15, 20, 25, 1)
+	darkCard := s.RGBA(18, 20, 26, 1)
+	darkCardFocused := s.RGBA(24, 27, 34, 1)
 
 	switch goos {
 	case "darwin":
@@ -288,14 +296,14 @@ func glassSurfaceFor(goos string, mode themeMode) glassSurfaceSpec {
 				bgAlpha: 0.36, cardBase: darkCard, cardFocusedBase: darkCardFocused,
 				cardAlpha: 0.22, cardFocusedAlpha: 0.42,
 				borderBase: white, borderAlpha: 0.16, borderFocusedAlpha: 0.44,
-				tabActive: ui.RGBA(255, 255, 255, 0.16),
+				tabActive: s.RGBA(255, 255, 255, 0.16),
 			}
 		}
 		return glassSurfaceSpec{
 			bgAlpha: 0.28, cardBase: white, cardFocusedBase: white,
 			cardAlpha: 0.16, cardFocusedAlpha: 0.34,
 			borderBase: white, borderAlpha: 0.52, borderFocusedAlpha: 0.92,
-			tabActive: ui.RGBA(255, 255, 255, 0.62),
+			tabActive: s.RGBA(255, 255, 255, 0.62),
 		}
 	case "windows":
 		if mode == darkMode {
@@ -303,14 +311,14 @@ func glassSurfaceFor(goos string, mode themeMode) glassSurfaceSpec {
 				bgAlpha: 0.74, cardBase: darkCard, cardFocusedBase: darkCardFocused,
 				cardAlpha: 0.60, cardFocusedAlpha: 0.78,
 				borderBase: white, borderAlpha: 0.16, borderFocusedAlpha: 0.40,
-				tabActive: ui.RGBA(255, 255, 255, 0.14),
+				tabActive: s.RGBA(255, 255, 255, 0.14),
 			}
 		}
 		return glassSurfaceSpec{
 			bgAlpha: 0.70, cardBase: white, cardFocusedBase: white,
 			cardAlpha: 0.56, cardFocusedAlpha: 0.74,
 			borderBase: ink, borderAlpha: 0.14, borderFocusedAlpha: 0.34,
-			tabActive: ui.RGBA(255, 255, 255, 0.85),
+			tabActive: s.RGBA(255, 255, 255, 0.85),
 		}
 	default:
 		if mode == darkMode {
@@ -318,19 +326,19 @@ func glassSurfaceFor(goos string, mode themeMode) glassSurfaceSpec {
 				bgAlpha: 1, cardBase: darkCard, cardFocusedBase: darkCardFocused,
 				cardAlpha: 0.78, cardFocusedAlpha: 0.92,
 				borderBase: white, borderAlpha: 0.14, borderFocusedAlpha: 0.34,
-				tabActive: ui.RGBA(255, 255, 255, 0.14),
+				tabActive: s.RGBA(255, 255, 255, 0.14),
 			}
 		}
 		return glassSurfaceSpec{
 			bgAlpha: 1, cardBase: white, cardFocusedBase: white,
 			cardAlpha: 0.78, cardFocusedAlpha: 0.92,
 			borderBase: ink, borderAlpha: 0.14, borderFocusedAlpha: 0.32,
-			tabActive: ui.RGBA(255, 255, 255, 0.92),
+			tabActive: s.RGBA(255, 255, 255, 0.92),
 		}
 	}
 }
 
-func luminance(c ui.Color) float64 {
+func luminance(c s.Color) float64 {
 	linear := func(channel uint8) float64 {
 		value := float64(channel) / 255
 		if value <= 0.04045 {
@@ -341,16 +349,16 @@ func luminance(c ui.Color) float64 {
 	return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
 }
 
-func colorContrast(a, b ui.Color) float64 {
+func colorContrast(a, b s.Color) float64 {
 	light, dark := luminance(a), luminance(b)
 	return (max(light, dark) + 0.05) / (min(light, dark) + 0.05)
 }
 
-func contrastingInk(bg ui.Color) ui.Color {
+func contrastingInk(bg s.Color) s.Color {
 	if luminance(bg) > 0.179 {
-		return ui.Hex("#000000")
+		return s.Hex("#000000")
 	}
-	return ui.Hex("#ffffff")
+	return s.Hex("#ffffff")
 }
 
 // paintBackground 画窗口背景；按设置的不透明度绘制，低于 1 时桌面的内容会透出来。
@@ -389,30 +397,30 @@ var termFont = terminal.Font{Family: defaultFontFamily, Size: defaultFontSize, L
 
 // 浅色默认终端主题：冷雾冰灰素颜配色。
 var lightTerm = &terminal.Theme{
-	Foreground: ui.Hex("#1f262e"),
-	Background: ui.Hex("#eff3f7"),
-	Cursor:     ui.Hex("#4f5f70"),
-	Selection:  ui.RGBA(92, 116, 145, 0.22),
-	Palette: [16]ui.Color{
-		ui.Hex("#2f3945"), ui.Hex("#b04c5c"), ui.Hex("#387d6b"), ui.Hex("#967438"),
-		ui.Hex("#456b96"), ui.Hex("#765c8c"), ui.Hex("#337d8c"), ui.Hex("#7c8896"),
-		ui.Hex("#647180"), ui.Hex("#c45e6f"), ui.Hex("#48917e"), ui.Hex("#ad8847"),
-		ui.Hex("#5880ad"), ui.Hex("#8a6fa1"), ui.Hex("#4391a1"), ui.Hex("#1f262e"),
+	Foreground: s.Hex("#1f262e"),
+	Background: s.Hex("#eff3f7"),
+	Cursor:     s.Hex("#4f5f70"),
+	Selection:  s.RGBA(92, 116, 145, 0.22),
+	Palette: [16]s.Color{
+		s.Hex("#2f3945"), s.Hex("#b04c5c"), s.Hex("#387d6b"), s.Hex("#967438"),
+		s.Hex("#456b96"), s.Hex("#765c8c"), s.Hex("#337d8c"), s.Hex("#7c8896"),
+		s.Hex("#647180"), s.Hex("#c45e6f"), s.Hex("#48917e"), s.Hex("#ad8847"),
+		s.Hex("#5880ad"), s.Hex("#8a6fa1"), s.Hex("#4391a1"), s.Hex("#1f262e"),
 	},
 }
 
 // 深色默认终端主题：ELY 的 Dracula 配色。
 var darkTerm = &terminal.Theme{
-	Foreground:    ui.Hex("#f8f8f2"),
-	Background:    ui.Hex("#282a36"),
-	Cursor:        ui.Hex("#f8f8f2"),
-	CursorText:    ui.Hex("#282a36"),
-	Selection:     ui.Hex("#44475a"),
-	SelectionText: ui.Hex("#ffffff"),
-	Palette: [16]ui.Color{
-		ui.Hex("#21222c"), ui.Hex("#ff5555"), ui.Hex("#50fa7b"), ui.Hex("#f1fa8c"),
-		ui.Hex("#bd93f9"), ui.Hex("#ff79c6"), ui.Hex("#8be9fd"), ui.Hex("#f8f8f2"),
-		ui.Hex("#6272a4"), ui.Hex("#ff6e6e"), ui.Hex("#69ff94"), ui.Hex("#ffffa5"),
-		ui.Hex("#d6acff"), ui.Hex("#ff92df"), ui.Hex("#a4ffff"), ui.Hex("#ffffff"),
+	Foreground:    s.Hex("#f8f8f2"),
+	Background:    s.Hex("#282a36"),
+	Cursor:        s.Hex("#f8f8f2"),
+	CursorText:    s.Hex("#282a36"),
+	Selection:     s.Hex("#44475a"),
+	SelectionText: s.Hex("#ffffff"),
+	Palette: [16]s.Color{
+		s.Hex("#21222c"), s.Hex("#ff5555"), s.Hex("#50fa7b"), s.Hex("#f1fa8c"),
+		s.Hex("#bd93f9"), s.Hex("#ff79c6"), s.Hex("#8be9fd"), s.Hex("#f8f8f2"),
+		s.Hex("#6272a4"), s.Hex("#ff6e6e"), s.Hex("#69ff94"), s.Hex("#ffffa5"),
+		s.Hex("#d6acff"), s.Hex("#ff92df"), s.Hex("#a4ffff"), s.Hex("#ffffff"),
 	},
 }

@@ -151,6 +151,7 @@ func TestPetDrawsOverTheWindowAndAnswersPress(t *testing.T) {
 	// A program's report switches the clip she plays.
 	p := a.tab().Focus
 	p.info.Status = &rex.ProgramStatus{State: "working"}
+	a.sessionsChanged()
 	tt.Frame()
 	if a.pet.clip != clipWorking {
 		t.Fatalf("clip %v, want working", a.pet.clip)
@@ -179,6 +180,7 @@ func TestPetSpeaksDshPetLines(t *testing.T) {
 		{"done", clipDone},
 	} {
 		p.info.Status = &rex.ProgramStatus{State: tc.state}
+		a.sessionsChanged()
 		a.pet.bubble = ""
 		tt.Frame()
 		if a.pet.clip != tc.clip {
@@ -226,7 +228,7 @@ func TestPetSwitchInSettings(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到宠物开关 %q", form.text.showPet)
 	}
-	st.ClickAt(640-settingsContentInset-18, rect.Y+rect.H/2)
+	st.ClickAt(ui.Point{X: 640 - settingsContentInset - 18, Y: rect.Y + rect.H/2})
 	tt.Frame()
 	if _, ok := tt.Find("Pet"); ok {
 		t.Fatal("the pet still shows after her switch went off")
@@ -290,11 +292,11 @@ func TestPetMenuPlaysActionsAndResetsPlace(t *testing.T) {
 		t.Fatal("no pet")
 	}
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(cx, cy)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	tt.Frame()
-	tt.Move(cx-200, cy-150)
+	tt.MoveTo(ui.Point{X: cx - 200, Y: cy - 150})
 	tt.Frame()
-	tt.Release(cx-200, cy-150)
+	tt.Release(ui.Point{X: cx - 200, Y: cy - 150})
 	tt.Frame()
 	text := settingsStringsFor(a.settingsLocale)
 	if err := tt.RightClick("Pet"); err != nil {
@@ -335,17 +337,20 @@ func TestPetMenuLeavesOutTerminalItems(t *testing.T) {
 	if r.W == 0 || r.H == 0 {
 		t.Fatal("no terminal laid out")
 	}
-	if groups := a.terminalMenuItems(r.X+r.W/2, r.Y+r.H/2); len(groups) == 0 {
+	tt.RightClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	if !slices.Contains(tt.Menu(), settingsStringsFor(a.settingsLocale).split) {
 		t.Fatal("the terminal lost its context items")
 	}
+	tt.CloseMenu()
 	pet, ok := tt.Find("Pet")
 	if !ok {
 		t.Fatal("no pet")
 	}
-	if !r.Contains(pet.X+pet.W/2, pet.Y+pet.H/2) {
+	if !r.Contains(ui.Point{X: pet.X + pet.W/2, Y: pet.Y + pet.H/2}) {
 		t.Fatal("the pet is not over the terminal, so this checks nothing")
 	}
-	if groups := a.terminalMenuItems(pet.X+pet.W/2, pet.Y+pet.H/2); len(groups) != 0 {
+	tt.RightClickAt(ui.Point{X: pet.X + pet.W/2, Y: pet.Y + pet.H/2})
+	if groups := tt.Menu(); len(groups) == 0 || slices.Contains(groups, settingsStringsFor(a.settingsLocale).split) {
 		t.Fatalf("terminal items appended to the pet's menu: %v", groups)
 	}
 }
@@ -363,11 +368,11 @@ func TestPetDragsAndKeepsHerPlace(t *testing.T) {
 	}
 	start := a.pet.pos
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(cx, cy)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	tt.Frame()
-	tt.Move(cx-120, cy-80)
+	tt.MoveTo(ui.Point{X: cx - 120, Y: cy - 80})
 	tt.Frame()
-	tt.Release(cx-120, cy-80)
+	tt.Release(ui.Point{X: cx - 120, Y: cy - 80})
 	tt.Frame()
 	if a.pet.pos[0] >= start[0] || a.pet.pos[1] >= start[1] {
 		t.Fatalf("dragged from %v to %v, want up and left", start, a.pet.pos)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -275,12 +276,12 @@ func applyLanguage() {
 	if settingsViewCurrent != nil {
 		settingsViewCurrent.text = settingsStringsFor(locale)
 		if settingsWindow != nil {
-			settingsWindow.Update(func() {})
+			settingsWindow.Update(func() { settingsViewCurrent.refresh() })
 		}
 	}
 	for _, x := range allApps() {
 		if x.win != nil {
-			x.win.Update(func() { x.services.Invalidate() })
+			x.win.Update(func() { x.refresh() })
 		}
 	}
 }
@@ -594,7 +595,7 @@ func (a *App) shortcutsChanged() {
 		}
 		a.invalidateAll()
 		if settingsWindow != nil {
-			settingsWindow.Invalidate()
+			settingsViewCurrent.refresh()
 		}
 	}
 	switch {
@@ -678,7 +679,7 @@ func (a *App) setInterfaceSize(size float32) error {
 	}
 	a.invalidateAll()
 	if settingsWindow != nil {
-		settingsWindow.Invalidate()
+		settingsViewCurrent.refresh()
 	}
 	return nil
 }
@@ -693,7 +694,7 @@ func (a *App) saveAppearance(value string) error {
 			}
 		}
 		if settingsWindow != nil {
-			settingsWindow.Invalidate()
+			settingsViewCurrent.refresh()
 		}
 	}()
 	if err := saveSettings(next); err != nil {
@@ -705,6 +706,17 @@ func (a *App) saveAppearance(value string) error {
 	return nil
 }
 
+// 来自菜单的设置变更需要同步，滑块自身的事件应保留拖动中的控件。
+func refreshBackgroundSettings() {
+	if v := settingsViewCurrent; v != nil {
+		percent := math.Round(float64(opacity()) * 100)
+		if v.backgroundOpacity != percent || v.backgroundBlur != float64(blur()) {
+			v.backgroundOpacity = percent
+			v.backgroundBlur = float64(blur())
+			v.refresh()
+		}
+	}
+}
 func (a *App) setOpacity(o float32) {
 	if err := a.setBackgroundOpacity(o); err != nil {
 		applog.Errorf("保存背景不透明度失败：%v", err)
@@ -723,9 +735,7 @@ func (a *App) setBackgroundOpacity(o float32) error {
 		return err
 	}
 	a.invalidateAll()
-	if settingsWindow != nil {
-		settingsWindow.Invalidate()
-	}
+	refreshBackgroundSettings()
 	return nil
 }
 
@@ -740,9 +750,7 @@ func (a *App) setBackgroundBlur(radius int) error {
 		return err
 	}
 	a.eachApp(func(x *App) { applyWindowBlur(x.win, radius) })
-	if settingsWindow != nil {
-		settingsWindow.Invalidate()
-	}
+	refreshBackgroundSettings()
 	return nil
 }
 
@@ -821,6 +829,7 @@ func (a *App) setCursorStyle(value string) error {
 }
 
 func (a *App) setTerminalOptions(paneMode, titleMode barMode, copyOnSelect, verticalTabs bool) error {
+	layoutChanged := prefs.PaneTitleMode != paneMode || prefs.TitleBarMode != titleMode || prefs.VerticalTabs != verticalTabs
 	copyChanged := prefs.CopyOnSelect != copyOnSelect
 	next := prefs
 	next.PaneTitleMode, next.TitleBarMode = paneMode, titleMode
@@ -833,7 +842,9 @@ func (a *App) setTerminalOptions(paneMode, titleMode barMode, copyOnSelect, vert
 		mode := terminalCopyOnSelect(copyOnSelect)
 		a.forEachTerminal(func(t *terminal.Terminal) { t.SetCopyOnSelect(mode) })
 	}
-	a.invalidateAll()
+	if layoutChanged {
+		a.invalidateAll()
+	}
 	return nil
 }
 

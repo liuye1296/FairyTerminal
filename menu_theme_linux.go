@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	"github.com/ebitengine/purego"
-	"github.com/egoist/mygo/ui"
+	s "github.com/egoist/mygo/style"
 )
 
 var (
@@ -71,7 +71,7 @@ func menuCSS(dark bool) string {
 	}
 	// 弹出菜单的窗口不一定带透明，底色用不透明的面板色。
 	panel := fmt.Sprintf("#%02x%02x%02x", c.panel.R, c.panel.G, c.panel.B)
-	rgba := func(col ui.Color) string {
+	rgba := func(col s.Color) string {
 		return fmt.Sprintf("rgba(%d,%d,%d,%.3f)", col.R, col.G, col.B, float32(col.A)/255)
 	}
 	return fmt.Sprintf(`

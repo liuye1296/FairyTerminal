@@ -8,6 +8,7 @@ import (
 	"time"
 	"weak"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/applog"
@@ -327,16 +328,16 @@ func (s *petState) advance(p *ui.Painter, now time.Time, clip petClip) {
 		timing := pack.timing
 		switch {
 		case !s.pressed.IsZero() && now.Before(s.pressed.Add(timing.press)):
-			p.After(s.pressed.Add(timing.press).Sub(now))
+			p.RepaintAfter(s.pressed.Add(timing.press).Sub(now))
 		case s.manualSet && now.Before(s.manualUntil):
-			p.After(s.manualUntil.Sub(now))
+			p.RepaintAfter(s.manualUntil.Sub(now))
 		case clip == clipDone && now.Before(s.since.Add(timing.cheer)):
-			p.After(s.since.Add(timing.cheer).Sub(now))
+			p.RepaintAfter(s.since.Add(timing.cheer).Sub(now))
 		case clip == clipIdle && now.Before(s.sleepAt()):
-			p.After(s.sleepAt().Sub(now))
+			p.RepaintAfter(s.sleepAt().Sub(now))
 		}
 		if s.bubble != "" && now.Before(s.bubbleUntil) {
-			p.After(s.bubbleUntil.Sub(now))
+			p.RepaintAfter(s.bubbleUntil.Sub(now))
 		}
 		return
 	}
@@ -344,7 +345,7 @@ func (s *petState) advance(p *ui.Painter, now time.Time, clip petClip) {
 	if wait <= 0 {
 		wait = time.Millisecond
 	}
-	p.After(wait)
+	p.RepaintAfter(wait)
 }
 
 // announce 在动画换成 clip 时挑一句配套文案；首段开场不出声，叫醒时
@@ -390,7 +391,8 @@ func (a *App) paintBubble(p *ui.Painter, now time.Time, r ui.Rect, winW, winH fl
 	}
 	const padX, padY = float32(10), float32(7)
 	size := uiFontSize(12.5)
-	tw, th := p.MeasureText(0, ui.Span{Text: s.bubble, Size: size})
+	text := p.ShapeText(s.bubble, style.FontSize(size), 0)
+	tw, th := text.Width, text.Height
 	bw, bh := tw+2*padX, th+2*padY
 	bx := min(max(r.X+r.W/2-bw/2, 4), max(winW-bw-4, 4))
 	by := r.Y - bh - 8
@@ -401,8 +403,8 @@ func (a *App) paintBubble(p *ui.Painter, now time.Time, r ui.Rect, winW, winH fl
 	box := ui.Rect{X: bx, Y: by, W: bw, H: bh}
 	p.Shadow(box, 10, 0, 3, 10, 0, k.shadow.Alpha(alpha*2))
 	p.Fill(box, k.panel.Alpha(alpha), 10)
-	p.Stroke(box, k.panelBorder.Alpha(alpha), 10, 1)
-	p.Text(bx+padX, by+padY, s.bubble, size, k.text.Alpha(alpha))
+	p.Border(box, k.panelBorder.Alpha(alpha), 1, 10)
+	p.Text(text, bx+padX, by+padY, k.text.Alpha(alpha))
 }
 
 // petFilm 保存压缩态的共享动画源信息，不缓存展开后的全量 RGBA 帧，避免占用数十 MB 内存。
@@ -481,17 +483,6 @@ func (s *petState) fail(pack *petPack, clip petClip, err error) {
 	s.decoder = nil
 }
 
-// petContains 报告窗口坐标 (x, y) 是否落在她身上：在那里右键由她自己的菜单接手，终端的菜单项不再追加在下面。
-func (a *App) petContains(x, y float32) bool {
-	if prefs.HidePet || !a.pet.posSet {
-		return false
-	}
-	pw, ph := petDims()
-	dx := (x - (a.pet.pos[0] + pw/2)) / (pw / 2)
-	dy := (y - (a.pet.pos[1] + ph/2)) / (ph / 2)
-	return dx*dx+dy*dy <= 1
-}
-
 // petMoodFor 取当前标签页焦点窗格的心情：OSC 7501 报告的状态优先；没有
 // 报告时按前台程序是否还在输出判断。前台只是有个程序（例如 pi 等交互式
 // 程序停在输入上）不算在干活，安静满 petBusyFor 就回到平静。
@@ -562,73 +553,86 @@ func (a *App) logPetMood(p *Pane, mood petMood, why string) {
 
 // petOverlay 在窗口里画她，默认在右下角，可以拖到窗口内任意位置；
 // 只有她身上才接收指针，周围仍归终端。
-func (a *App) petOverlay(c *ui.Context, k *colors) {
+func (a *App) petOverlay(k *colors) {
+	c := ui.Current()
 	if prefs.HidePet {
 		a.pet.film, a.pet.decoder, a.pet.bitmap = nil, nil, nil
 		return
 	}
-	w, h := c.Size()
-	pw, ph := petDims()
-	maxX, maxY := max(w-pw, 0), max(h-ph, 0)
-	if !a.pet.posSet {
-		if p := prefs.PetPos; p != nil {
-			a.pet.pos = [2]float32{p[0], p[1]}
-		} else {
-			a.pet.pos = [2]float32{w - pw - 18, h - ph - 10}
-		}
-		a.pet.posSet = true
-	}
-	a.pet.pos[0] = min(max(a.pet.pos[0], 0), maxX)
-	a.pet.pos[1] = min(max(a.pet.pos[1], 0), maxY)
-	ui.Overlay(c, func() {
-		e := ui.Box(c).Key("pet").Absolute().Left(a.pet.pos[0]).Top(a.pet.pos[1]).Size(pw, ph).
-			Cursor(ui.CursorPointer).Label("Pet")
-		e.Draw(func(p *ui.Painter, r ui.Rect) {
-			now := p.Now()
-			clip := a.pet.feel(now, a.petMoodFor())
-			a.pet.advance(p, now, clip)
-			if bm := a.pet.bitmap; bm != nil && a.pet.err == nil {
-				p.ImageRegion(bm, ui.Rect{}, r, ui.ImageOptions{})
+	ui.DynamicOn(c.Size().Get, func(size ui.Size) {
+		w, h := size.Width, size.Height
+		pw, ph := petDims()
+		maxX, maxY := max(w-pw, 0), max(h-ph, 0)
+		if !a.pet.posSet {
+			if p := prefs.PetPos; p != nil {
+				a.pet.pos = [2]float32{p[0], p[1]}
+			} else {
+				a.pet.pos = [2]float32{w - pw - 18, h - ph - 10}
 			}
-			a.paintBubble(p, now, r, w, h, k)
+			a.pet.posSet = true
+		}
+		a.pet.pos[0] = min(max(a.pet.pos[0], 0), maxX)
+		a.pet.pos[1] = min(max(a.pet.pos[1], 0), maxY)
+		ui.Overlay(func() {
+			pos := ui.NewSignal(a.pet.pos)
+			e := ui.Box().Key("pet").Style(style.Position(style.Absolute), style.Left(func() float32 { return pos.Get()[0] }), style.Top(func() float32 { return pos.Get()[1] }), style.Width(pw), style.Height(ph), style.Cursor(style.CursorPointer)).Label("Pet")
+			if a.sessionRevision != nil {
+				ui.Effect(func() { a.sessionRevision.Get(); e.Repaint() })
+			}
+			e.Draw(func(p *ui.Painter, r ui.Rect) {
+				now := p.Now()
+				clip := a.pet.feel(now, a.petMoodFor())
+				a.pet.advance(p, now, clip)
+				if bm := a.pet.bitmap; bm != nil && a.pet.err == nil {
+					p.ImageRegion(bm, ui.Rect{}, r, ui.ImageOptions{})
+				}
+				a.paintBubble(p, now, r, w, h, k)
+			})
+			// 只有她所在的那一圈椭圆接收指针，四角透明处仍可点到终端。
+			e.HitTest(func(x, y float32, r ui.Rect) bool {
+				dx := (x - (r.X + r.W/2)) / (r.W / 2)
+				dy := (y - (r.Y + r.H/2)) / (r.H / 2)
+				return dx*dx+dy*dy <= 1
+			})
+			var start ui.Point
+			e.OnPointer(func(ev ui.PointerEvent) {
+				if ev.Button != 0 {
+					return
+				}
+				switch ev.Kind {
+				case ui.PointerPress:
+					start = ev.Window
+					a.pet.dragging = true
+					a.pet.moved = false
+					a.pet.dragFrom = a.pet.pos
+				case ui.PointerMove:
+					if !a.pet.dragging {
+						return
+					}
+					dx, dy := ev.Window.X-start.X, ev.Window.Y-start.Y
+					if dx != 0 || dy != 0 {
+						a.pet.moved = true
+						a.pet.pos = [2]float32{min(max(a.pet.dragFrom[0]+dx, 0), maxX), min(max(a.pet.dragFrom[1]+dy, 0), maxY)}
+						pos.Set(a.pet.pos)
+					}
+				case ui.PointerRelease:
+					a.pet.dragging = false
+					if a.pet.moved {
+						if err := a.setPetPos(a.pet.pos); err != nil {
+							applog.Errorf("保存宠物位置失败：%v", err)
+						}
+					} else {
+						a.pet.press(c.Now())
+						e.Repaint()
+					}
+				case ui.PointerCancel:
+					a.pet.dragging = false
+					a.pet.pos = a.pet.dragFrom
+					pos.Set(a.pet.pos)
+				}
+			})
+			e.ContextMenu(func(m *ui.Menu) { a.petMenu(m) })
 		})
-		// 只有她所在的那一圈椭圆接收指针，四角透明处仍可点到终端。
-		e.HitTest(func(x, y float32, r ui.Rect) bool {
-			dx := (x - (r.X + r.W/2)) / (r.W / 2)
-			dy := (y - (r.Y + r.H/2)) / (r.H / 2)
-			return dx*dx+dy*dy <= 1
-		})
-		dx, dy, held := e.Dragged()
-		if held {
-			if !a.pet.dragging {
-				a.pet.dragging = true
-				a.pet.dragFrom = a.pet.pos
-			}
-			if dx != 0 || dy != 0 {
-				a.pet.moved = true
-				a.pet.pos[0] = min(max(a.pet.pos[0]+dx, 0), maxX)
-				a.pet.pos[1] = min(max(a.pet.pos[1]+dy, 0), maxY)
-				c.Invalidate()
-			}
-		}
-		if _, _, ended := e.DragEnded(); ended {
-			a.pet.dragging = false
-			if err := a.setPetPos(a.pet.pos); err != nil {
-				applog.Errorf("保存宠物位置失败：%v", err)
-			}
-		}
-		if e.PressCanceled() && a.pet.dragging {
-			a.pet.dragging = false
-			a.pet.pos = a.pet.dragFrom
-			c.Invalidate()
-		}
-		if e.Clicked() && !a.pet.moved {
-			a.pet.press(c.Now())
-		}
-		if !held {
-			a.pet.moved = false
-		}
-		e.ContextMenu(func(m *ui.Menu) { a.petMenu(m) })
 	})
 }
 
@@ -637,10 +641,10 @@ func (a *App) petMenu(m *ui.Menu) {
 	text := settingsStringsFor(a.settingsLocale)
 	now := time.Now()
 	action := func(label string, clip petClip) {
-		if m.Item(label).Chosen() {
+		m.Item(label).OnClick(func() {
 			a.pet.play(clip, now)
 			a.invalidateAll()
-		}
+		})
 	}
 	action(text.petActionIdle, clipIdle)
 	action(text.petActionWorking, clipWorking)
@@ -650,16 +654,16 @@ func (a *App) petMenu(m *ui.Menu) {
 	action(text.petActionPress, clipPress)
 	action(text.petActionSleep, clipSleep)
 	m.Separator()
-	if m.Item(text.petBack).Chosen() {
+	m.Item(text.petBack).OnClick(func() {
 		a.pet.posSet = false
 		if err := a.resetPetPos(); err != nil {
 			applog.Errorf("重置宠物位置失败：%v", err)
 		}
 		a.invalidateAll()
-	}
-	if m.Item(text.petHide).Chosen() {
+	})
+	m.Item(text.petHide).OnClick(func() {
 		if err := a.setPetVisible(false); err != nil {
 			applog.Errorf("隐藏宠物失败：%v", err)
 		}
-	}
+	})
 }

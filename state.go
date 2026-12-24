@@ -69,6 +69,7 @@ type Pane struct {
 	headerHover    hoverBar
 	bounds         ui.Rect
 	terminalBounds ui.Rect
+	terminalView   ui.Element
 	closed         bool
 	// restored tells that the session was made anew for a pane of a
 	// saved layout whose session was gone.
@@ -105,7 +106,7 @@ type App struct {
 	hostOpen     bool
 	renaming     *Tab
 	renameText   string
-	renameFocus  bool
+
 	saveDue      bool
 	lastSave     time.Time
 	quitting     bool
@@ -119,37 +120,50 @@ type App struct {
 	geomTimer *time.Timer
 	geomGen   int
 
-	// posted are changes to make in the next frame, from terminals of a
-	// view without a window, as in tests.
-	postMu sync.Mutex
-	posted []func()
-	// services keeps redraw requests available to menu callbacks.
-	services ui.Services
+	// 窗口挂载前先缓存回调，挂载后由界面线程执行。
+	postMu          sync.Mutex
+	posted          []func()
+	context         *ui.Context
+	revision        *ui.Signal[int]
+	sessionRevision *ui.Signal[int]
 	// pet is the pet in the window's corner.
 	pet petState
 }
 
-func (a *App) post(fn func()) {
+func (a *App) later(fn func()) {
 	a.postMu.Lock()
-	a.posted = append(a.posted, fn)
+	c := a.context
+	if c == nil {
+		a.posted = append(a.posted, fn)
+	}
 	a.postMu.Unlock()
+	if c != nil {
+		c.Post(func() {
+			if !a.quitting {
+				guard("界面操作", fn)
+			}
+		})
+	}
 }
 
-// later changes the tree of tabs and panes once the frame building now
-// is built, as closing what it is building would pull it from under it.
-func (a *App) later(c *ui.Context, fn func()) {
-	a.post(fn)
-	c.Invalidate()
+// 会话输出和标题变化只更新相关控件，保留终端选区和正在编辑的输入框。
+func (a *App) sessionsChanged() {
+	if a.sessionRevision != nil {
+		a.sessionRevision.Set(a.sessionRevision.Peek() + 1)
+	}
 }
 
-// runPosted makes the changes posted since the last frame.
-func (a *App) runPosted() {
-	a.postMu.Lock()
-	fns := a.posted
-	a.posted = nil
-	a.postMu.Unlock()
-	for _, fn := range fns {
-		guard("posted action", fn)
+func (a *App) sessionView(render func()) {
+	if a.sessionRevision == nil {
+		render()
+		return
+	}
+	ui.DynamicOn(a.sessionRevision.Get, func(_ int) { render() })
+}
+
+func (a *App) refresh() {
+	if a.revision != nil {
+		a.revision.Set(a.revision.Peek() + 1)
 	}
 }
 
@@ -231,7 +245,7 @@ func (a *App) attach(p *Pane, cols, rows int) {
 	copyOnSelect := terminalCopyOnSelect(prefs.CopyOnSelect)
 	cursor := terminalCursorStyle(prefs.CursorStyle)
 	if p.SID == "" {
-		term, err := terminal.New(terminal.Options{Conn: nopConn{}, Transparent: true, Font: termFont, Theme: light, DarkTheme: dark, Cursor: cursor, CopyOnSelect: copyOnSelect})
+		term, err := terminal.New(terminal.Options{ContextMenu: a.terminalMenu(p), Conn: nopConn{}, Transparent: true, Font: termFont, Theme: light, DarkTheme: dark, Cursor: cursor, CopyOnSelect: copyOnSelect})
 		if err == nil {
 			term.Feed([]byte("\x1b[31mCould not start a session: " + a.err + "\x1b[0m\r\n"))
 			p.term = term
@@ -240,18 +254,16 @@ func (a *App) attach(p *Pane, cols, rows int) {
 	}
 	p.stream = a.client.Stream(p.SID, cols, rows)
 	p.stream.OnData = func(int) { p.lastData.Store(time.Now().UnixNano()) }
-	// The terminal's callbacks change the state on the main thread, in
-	// the window that made the pane, as long as it is open.
-	win := a.win
 	update := func(fn func()) {
-		if win != nil {
-			win.Update(fn)
-		} else {
-			a.post(fn)
-		}
+		a.later(func() {
+			if !p.closed {
+				fn()
+				a.sessionsChanged()
+			}
+		})
 	}
 	term, err := terminal.New(terminal.Options{
-		Conn:         p.stream,
+		Conn: p.stream, ContextMenu: a.terminalMenu(p),
 		Font:         termFont,
 		Theme:        light,
 		DarkTheme:    dark,
@@ -535,9 +547,22 @@ func (a *App) moveFocus(dx, dy int) {
 		}
 	}
 	if best != nil {
-		t.setFocus(best)
-		a.focusReq = best
+		a.focusPane(t, best)
 	}
+}
+
+// 已挂载的终端直接取得焦点，避免重新创建正在拖选的视图。
+func (a *App) focusPane(t *Tab, p *Pane) {
+	t.setFocus(p)
+	if !p.terminalView.Valid() {
+		a.focusReq = p
+		a.refresh()
+		return
+	}
+	a.focusReq = nil
+	p.terminalView.Focus()
+	a.saveDue = true
+	a.sessionsChanged()
 }
 
 func abs(v float32) float32 {
@@ -852,7 +877,7 @@ func (a *App) snapshot() savedLayout {
 }
 
 // changed notes that the layout changed, to save it soon.
-func (a *App) changed() { a.saveDue = true }
+func (a *App) changed() { a.saveDue = true; a.refresh() }
 
 // save sends this window's layout to the server, which keeps it on disk.
 func (a *App) save() {
@@ -1010,7 +1035,7 @@ func pollSessions(client *rex.Client, watch bool) {
 				for _, a := range allApps() {
 					if a.client == client && a.win != nil && !a.quitting {
 						a.err = "Lost the connection to the session server."
-						a.win.Invalidate()
+						a.refresh()
 					}
 				}
 			})
@@ -1058,7 +1083,7 @@ func pollSessions(client *rex.Client, watch bool) {
 				for _, a := range allApps() {
 					guard("session apply", func() {
 						if a.client == client && a.win != nil && !a.quitting && a.apply(byID) {
-							a.win.Invalidate()
+							a.sessionsChanged()
 						}
 					})
 				}
@@ -1151,7 +1176,7 @@ func (a *App) apply(byID map[string]rex.SessionInfo) bool {
 				}
 			}
 			if was.Dir != in.Dir {
-				a.changed()
+				a.saveDue = true
 			}
 		}
 	}
@@ -1160,6 +1185,3 @@ func (a *App) apply(byID map[string]rex.SessionInfo) bool {
 	}
 	return changed
 }
-
-// laterService queues a menu action without keeping a build context.
-func (a *App) laterService(fn func()) { a.post(fn); a.services.Invalidate() }

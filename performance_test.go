@@ -130,7 +130,7 @@ func TestPetReducedMotion(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到宠物动画开关")
 	}
-	settingsUI.ClickAt(640-settingsContentInset-18, rect.Y+rect.H/2)
+	settingsUI.ClickAt(ui.Point{X: 640 - settingsContentInset - 18, Y: rect.Y + rect.H/2})
 	tt.Frame()
 	tt.Advance(time.Second)
 	if a.pet.frameIndex <= 1 {

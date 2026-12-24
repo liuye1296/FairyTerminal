@@ -10,16 +10,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/gorexmenu"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
 )
 
 func TestTransparentBackgroundHasNoSeams(t *testing.T) {
-	view := func(c *ui.Context) {
-		c.Root().Background(ui.Transparent)
-		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+	view := func() {
+		c := ui.Current()
+		c.Root().Style(style.Background(style.Transparent))
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
 			paintBackground(p, r, &lightColors)
 		})
 	}
@@ -48,46 +49,61 @@ func TestTerminalMenuUsesClickedPane(t *testing.T) {
 			t.Fatal("终端区域没有完成布局")
 		}
 		x, y := r.X+r.W/2, r.Y+r.H/2
-		if got := a.terminalMenuPane(x, y); got != p {
-			t.Fatal("右键目录菜单应使用点中的窗格")
+		tt.RightClickAt(ui.Point{X: x, Y: y})
+		labels := tt.Menu()
+		offset := len(labels) - 6
+		if offset < 4 || !slices.Equal(labels[offset:], []string{"-", "分屏", "标签", "-", "打开目录", "打开配置"}) {
+			t.Fatalf("终端原有操作或扩展分组缺失：%v", labels)
 		}
-		groups := a.terminalMenuItems(x, y)
-		if len(groups) != 2 {
-			t.Fatalf("右键菜单有 %d 组，预期 2 组", len(groups))
-		}
-		labels := func(items []gorexmenu.Item) []string {
-			var out []string
-			for _, item := range items {
-				out = append(out, item.Label)
+		for i, want := range [][]string{{"更改标题", "向上分屏", "向下分屏", "向左分屏", "向右分屏", "关闭分屏"}, {"更新标签标题", "关闭标签", "新建标签"}} {
+			submenu := tt.SystemMenu().Items[offset+1+i].Submenu
+			if submenu == nil {
+				t.Fatal("缺少子菜单")
 			}
-			return out
+			var got []string
+			for _, it := range submenu.Items {
+				got = append(got, it.Label)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("子菜单为 %q，预期 %q", got, want)
+			}
 		}
-		if got, want := labels(groups[0]), []string{"分屏", "标签"}; !slices.Equal(got, want) {
-			t.Fatalf("第一组为 %q，预期 %q", got, want)
-		}
-		if got, want := labels(groups[0][0].Submenu), []string{"更改标题", "向上分屏", "向下分屏", "向左分屏", "向右分屏", "关闭分屏"}; !slices.Equal(got, want) {
-			t.Fatalf("分屏子菜单为 %q，预期 %q", got, want)
-		}
-		if got, want := labels(groups[0][1].Submenu), []string{"更新标签标题", "关闭标签", "新建标签"}; !slices.Equal(got, want) {
-			t.Fatalf("标签子菜单为 %q，预期 %q", got, want)
-		}
-		if got, want := labels(groups[1]), []string{"打开目录", "打开配置"}; !slices.Equal(got, want) || groups[1][0].Run == nil || groups[1][1].Run == nil {
-			t.Fatalf("第二组为 %q，预期打开目录和打开配置", got)
-		}
+		tt.CloseMenu()
 	}
-	if groups := a.terminalMenuItems(left.bounds.X+10, left.bounds.Y+10); len(groups) != 0 {
-		t.Fatal("窗格标题区域不应附加终端菜单项")
+	tt.RightClickAt(ui.Point{X: left.bounds.X + 10, Y: left.bounds.Y + 10})
+	if slices.Contains(tt.Menu(), "分屏") {
+		t.Fatal("标题栏不应显示终端菜单")
 	}
+	tt.CloseMenu()
 	previous, startY := prefs.PaneTitleMode, left.terminalBounds.Y
 	t.Cleanup(func() { prefs.PaneTitleMode = previous })
 	prefs.PaneTitleMode = barHidden
+	a.refresh()
 	tt.Frame()
 	if moved := startY - left.terminalBounds.Y; moved < headerMinH {
 		t.Fatalf("隐藏窗格标题栏后，终端正文仅上移 %v 点", moved)
 	}
+	a.focusPane(tab, right)
+	tt.Frame()
+	point := ui.Point{X: left.terminalBounds.X + 20, Y: left.terminalBounds.Y + 50}
+	tt.RightClickAt(point)
+	if err := tt.ChooseMenuItem("分屏", "向下分屏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(tab.panes()) != 3 || left.Node.Parent == nil || !left.Node.Parent.Vertical || right.Node.Parent != tab.Root {
+		t.Fatal("右键应拆分点中的左侧窗格")
+	}
 	tab.Zoom = right
-	if r := left.terminalBounds; a.terminalMenuPane(r.X+r.W/2, r.Y+r.H/2) == left {
-		t.Fatal("放大窗格时菜单不能使用隐藏的窗格")
+	a.refresh()
+	tt.Frame()
+	tt.RightClickAt(point)
+	if err := tt.ChooseMenuItem("分屏", "向上分屏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(tab.panes()) != 4 || right.Node.Parent == tab.Root || !right.Node.Parent.Vertical {
+		t.Fatal("放大后应操作当前可见窗格")
 	}
 }
 
@@ -169,6 +185,7 @@ func newTestApp(t *testing.T) (*App, *ui.Tester) {
 	a := &App{client: client}
 	a.newTab(os.TempDir())
 	tt := ui.NewTester(a.view, 1000, 620)
+	t.Cleanup(tt.Close)
 	return a, tt
 }
 
@@ -228,7 +245,7 @@ func TestPaneEdgeKeepsKeyboardFocus(t *testing.T) {
 	if r.X-2 <= p.bounds.X || r.H <= 0 {
 		t.Fatal("窗格左侧没有可点击的内边距")
 	}
-	tt.ClickAt(r.X-2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X - 2, Y: r.Y + r.H/2})
 	tt.Type("edgeinput")
 	waitFor(t, tt, "点击窗格左侧空白后直接输入", func() bool {
 		return strings.Contains(p.term.Text(), "edgeinput")
@@ -241,11 +258,33 @@ func TestPaneEdgeKeepsKeyboardFocus(t *testing.T) {
 		t.Fatal("分屏后应选中新窗格")
 	}
 	r = p.terminalBounds
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H+2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H + 2})
 	tt.Type("backinput")
 	waitFor(t, tt, "点击原窗格底部空白后切回并输入", func() bool {
 		return a.tab().Focus == p && strings.Contains(p.term.Text(), "backinput")
 	})
+}
+
+func TestSessionUpdateKeepsInput(t *testing.T) {
+	a, tt := newTestApp(t)
+	pane := a.tab().Focus
+	a.startRename()
+	tt.Frame()
+	tt.Type("项目")
+	a.sessionsChanged()
+	tt.Frame()
+	tt.Type("一")
+	tt.Key(0, ui.KeyEnter)
+	if a.tab().Name != "项目一" {
+		t.Fatalf("后台更新打断重命名，得到 %q", a.tab().Name)
+	}
+	tt.Frame()
+	terminal := pane.terminalView
+	a.sessionsChanged()
+	tt.Frame()
+	if !terminal.Valid() || terminal != pane.terminalView {
+		t.Fatalf("会话更新前终端编号 %d，更新后 %d，有效 %v", terminal.ID(), pane.terminalView.ID(), terminal.Valid())
+	}
 }
 
 func TestPanesAndTabs(t *testing.T) {
@@ -300,8 +339,7 @@ func TestPanesAndTabs(t *testing.T) {
 	}
 
 	// Typing reaches the shell, and the header follows its directory.
-	a.focusReq = p
-	tab.setFocus(p)
+	a.moveFocus(-1, 0)
 	tt.Frame()
 	tt.Type(testShell.run)
 	tt.Key(0, ui.KeyEnter)
@@ -508,15 +546,15 @@ func TestCloseButtons(t *testing.T) {
 		t.Fatal("no tab bar")
 	}
 	// The pointer over the first tab shows its close button.
-	tt.Move(track.X+40, track.Y+track.H/2)
+	tt.MoveTo(ui.Point{X: track.X + 40, Y: track.Y + track.H/2})
 	tt.Frame()
 	x, ok := tt.Find("Close Tab")
 	if !ok {
 		t.Fatalf("no close button over the tab; texts %q", tt.Texts())
 	}
-	tt.Press(x.X+x.W/2, x.Y+x.H/2)
+	tt.Press(ui.Point{X: x.X + x.W/2, Y: x.Y + x.H/2}, 0)
 	tt.Frame()
-	tt.Release(x.X+x.W/2, x.Y+x.H/2)
+	tt.Release(ui.Point{X: x.X + x.W/2, Y: x.Y + x.H/2})
 	tt.Frame()
 	if len(a.tabs) != 1 || slices.Contains(a.tabs, first) {
 		t.Fatalf("%d tabs after clicking the first one's close button", len(a.tabs))
@@ -531,12 +569,12 @@ func TestCloseButtons(t *testing.T) {
 		t.Fatal("the left pane has the focus")
 	}
 	b := left.bounds
-	tt.Move(b.X+60, b.Y+headerMinH/2)
+	tt.MoveTo(ui.Point{X: b.X + 60, Y: b.Y + headerMinH/2})
 	tt.Frame()
 	cx, cy := b.X+b.W-8-13, b.Y+headerMinH/2 // the last button of the header
-	tt.Press(cx, cy)
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	tt.Frame()
-	tt.Release(cx, cy)
+	tt.Release(ui.Point{X: cx, Y: cy})
 	tt.Frame()
 	if ps := tab.panes(); len(ps) != 1 || ps[0] == left {
 		t.Fatalf("%d panes after clicking the left pane's close button", len(ps))
@@ -559,24 +597,24 @@ func TestPaletteScrolls(t *testing.T) {
 		}
 	}
 	a.tabs = []*Tab{tab}
-	tt := ui.NewTester(func(c *ui.Context) { a.palette(c, applyWindowTheme(c)) }, 1000, 620)
 	a.openPalette()
+	tt := ui.NewTester(func() { a.palette(applyWindowTheme()) }, 1000, 620)
 	tt.Frame()
 	// A row out of sight finds an empty box.
 	top, _ := tt.Find("shell00")
 	row10, _ := tt.Find("shell10")
-	tt.Move(top.X, top.Y+100)
-	tt.Scroll(top.X, top.Y+100, 0, 300)
+	tt.MoveTo(ui.Point{X: top.X, Y: top.Y + 100})
+	tt.Scroll(ui.Point{X: top.X, Y: top.Y + 100}, 0, 300)
 	tt.Frame()
 	if r, _ := tt.Find("shell10"); r.Y != row10.Y-300 {
 		t.Errorf("scrolled 300: a row moved from %v to %v", row10.Y, r.Y)
 	}
-	if r, _ := tt.Find("shell00"); r.H != 0 {
+	if r, _ := tt.Find("shell00"); r.H > 0 && r.Y+r.H > top.Y {
 		t.Errorf("scrolled 300: the first row still shows, at %v", r.Y)
 	}
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
-	if r, _ := tt.Find("shell01"); r.H == 0 {
+	if r, _ := tt.Find("shell01"); r.H == 0 || r.Y < top.Y-1 || r.Y > top.Y+384 {
 		t.Error("the keys chose a row out of sight")
 	}
 }
@@ -594,17 +632,17 @@ func TestHoverBars(t *testing.T) {
 	if tt.HasText("Command Palette") || tt.HasText("Close Pane") {
 		t.Fatal("悬停前应收起两栏")
 	}
-	tt.Move(200, titleHoverHeight(runtime.GOOS)-1)
+	tt.MoveTo(ui.Point{X: 200, Y: titleHoverHeight(runtime.GOOS) - 1})
 	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText("Command Palette") || tt.HasText("Close Pane") {
 		t.Fatal("窗口上边缘应仅展开窗口顶栏")
 	}
-	tt.Move(200, 25)
+	tt.MoveTo(ui.Point{X: 200, Y: 25})
 	tt.Advance(time.Second)
 	if !tt.HasText("Command Palette") || left.headerHover.open {
 		t.Fatal("鼠标进入顶栏后应保持展开且不穿透到窗格")
 	}
-	tt.Move(200, 200)
+	tt.MoveTo(ui.Point{X: 200, Y: 200})
 	tt.Advance(250 * time.Millisecond)
 	if !tt.HasText("Command Palette") {
 		t.Fatal("移出后应延时收起")
@@ -613,24 +651,24 @@ func TestHoverBars(t *testing.T) {
 	if tt.HasText("Command Palette") {
 		t.Fatal("窗口顶栏未收起")
 	}
-	tt.Move(200, titleHoverHeight(runtime.GOOS)+1)
+	tt.MoveTo(ui.Point{X: 200, Y: titleHoverHeight(runtime.GOOS) + 1})
 	tt.Advance(200 * time.Millisecond)
 	if tt.HasText("Command Palette") {
 		t.Fatal("鼠标在触发范围外时不应展开窗口顶栏")
 	}
-	tt.Move(left.bounds.X+80, left.bounds.Y+33)
+	tt.MoveTo(ui.Point{X: left.bounds.X + 80, Y: left.bounds.Y + 33})
 	tt.Advance(200 * time.Millisecond)
 	if left.headerHover.open {
 		t.Fatal("距窗格顶部 33 像素不应触发标题栏")
 	}
-	tt.Press(left.bounds.X+120, left.bounds.Y+45)
-	tt.Move(left.bounds.X+80, left.bounds.Y+10)
+	tt.Press(ui.Point{X: left.bounds.X + 120, Y: left.bounds.Y + 45}, 0)
+	tt.MoveTo(ui.Point{X: left.bounds.X + 80, Y: left.bounds.Y + 10})
 	tt.Advance(200 * time.Millisecond)
 	if left.headerHover.open {
 		t.Fatal("按住鼠标向上拖选时不应展开窗格标题栏")
 	}
-	tt.Release(left.bounds.X+80, left.bounds.Y+10)
-	tt.Move(left.bounds.X+80, left.bounds.Y+15)
+	tt.Release(ui.Point{X: left.bounds.X + 80, Y: left.bounds.Y + 10})
+	tt.MoveTo(ui.Point{X: left.bounds.X + 80, Y: left.bounds.Y + 15})
 	tt.Advance(200 * time.Millisecond)
 	if !left.headerHover.open || right.headerHover.open || !tt.HasText("Close Pane") {
 		t.Fatalf("应仅展开左侧窗格标题栏，左 %v，右 %v", left.headerHover, right.headerHover)
@@ -638,10 +676,11 @@ func TestHoverBars(t *testing.T) {
 	if left.terminalBounds != before || left.term != term {
 		t.Fatal("浮层改变了终端尺寸或连接")
 	}
-	if a.terminalMenuPane(left.bounds.X+80, left.bounds.Y+15) != nil {
+	tt.RightClickAt(ui.Point{X: left.bounds.X + 80, Y: left.bounds.Y + 15})
+	if slices.Contains(tt.Menu(), settingsStringsFor(a.settingsLocale).split) {
 		t.Fatal("浮层不应触发终端菜单")
 	}
-	tt.Move(right.bounds.X+80, right.bounds.Y+31)
+	tt.MoveTo(ui.Point{X: right.bounds.X + 80, Y: right.bounds.Y + 31})
 	tt.Advance(550 * time.Millisecond)
 	if left.headerHover.open || !right.headerHover.open {
 		t.Fatal("悬停应跟随窗格切换")
@@ -655,18 +694,19 @@ func TestHoverBarBackground(t *testing.T) {
 		{headerMinH, 0, 32, 2},
 	} {
 		var bar hoverBar
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.Root().Background(ui.Transparent)
-			ui.Column(c).Fill().Background(ui.RGBA(32, 64, 96, 0.4)).Children(func() {
-				ui.Box(c).Height(tc.gap)
-				content := ui.Box(c).Grow(1).FillWidth().Background(ui.Hex("#ff0000"))
-				bar.draw(c, content, barHover, tc.trigger, tc.height, tc.gap, func() {
-					ui.Box(c).Height(tc.height)
+		tt := ui.NewTester(func() {
+			c := ui.Current()
+			c.Root().Style(style.Background(style.Transparent))
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGBA(32, 64, 96, 0.4))).Children(func() {
+				ui.Box().Style(style.Height(tc.gap))
+				content := ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.Background(style.Hex("#ff0000")))
+				bar.draw(content, barHover, tc.trigger, tc.height, tc.gap, func() {
+					ui.Box().Style(style.Height(tc.height))
 				})
 			})
 		}, 120, 100)
 		before := tt.Image().RGBAAt(60, 50)
-		tt.Move(60, tc.mouseY)
+		tt.MoveTo(ui.Point{X: 60, Y: tc.mouseY})
 		tt.Advance(200 * time.Millisecond)
 		img := tt.Image()
 		if got := img.RGBAAt(60, int(tc.height)-1); got.A < 100 || got.A > 104 || got.R >= got.B {

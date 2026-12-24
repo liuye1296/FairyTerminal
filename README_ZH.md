@@ -91,12 +91,13 @@ sudo dnf install ./fairyterminal-*.rpm
 
 ## 本地开发与构建
 
-构建 FairyTerminal 需要 [Go](https://go.dev/dl/) 1.27.3+ 与 MyGo 0.11.1（已在 `go.mod` 中作为 tool 固定）：
+参与 MyGo v1 测试版迁移前，请先查看[升级计划与接手位置](docs/mygo-v1-beta.md)。
+
+构建 FairyTerminal 需要 [Go](https://go.dev/dl/) 1.27.3+ 与 MyGo 1.0.0-beta.15（已在 `go.mod` 中作为 tool 固定）：
 
 ```sh
 go tool mygo dev     # 启动开发模式，代码变动自动热重载
 go test ./...        # 运行单元测试
-go test github.com/egoist/mygo/gorexmenu  # 测试终端右键菜单桥接模块
 go tool mygo build   # 构建当前平台安装包（macOS 生成 .app 与 .dmg）
 go run ./tools/mkicon  # 重新生成 resources/icon.png
 ```

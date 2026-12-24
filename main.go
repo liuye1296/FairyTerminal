@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/gorexmenu"
+
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/applog"
@@ -219,7 +219,7 @@ func (a *App) openWindow(st *openState) {
 		// Linux、Windows 上菜单栏默认画在窗口顶部，自动隐藏后不占空间，
 		// 按 Alt 或 F10 才出现；菜单加速键照常可用。
 		AutoHideMenuBar: runtime.GOOS != "darwin",
-		Content:         gorexmenu.Append(ui.View(a.view), a.terminalMenuItems),
+		Content:         ui.View(a.view),
 	}
 	if runtime.GOOS == "windows" {
 		opts.TitleBarStyle, opts.Frameless = mygo.TitleBarDefault, true
@@ -244,9 +244,14 @@ func (a *App) openWindow(st *openState) {
 	win := mygo.NewWindow(opts)
 	a.win = win
 	a.syncWindowButtons(prefs.TitleBarMode != barAlways)
+	win.OnFocus(func() { a.focusedWin = true })
+	win.OnBlur(func() { a.focusedWin = false })
+	win.OnMaximize(a.refresh)
+	win.OnUnmaximize(a.refresh)
+	win.OnEnterFullScreen(a.refresh)
 	win.OnLeaveFullScreen(func() {
 		a.buttonsSynced = false
-		win.Invalidate()
+		a.refresh()
 	})
 	a.watchWindowGeometry(win)
 	applyWindowBlur(win, blur())

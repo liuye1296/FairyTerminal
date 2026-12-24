@@ -13,6 +13,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"gorex/internal/rex"
@@ -101,7 +102,7 @@ func TestLocalGhosttyThemeImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if theme.Background != ui.Hex("#112233") || theme.Foreground != ui.Hex("#eeddcc") || theme.Palette[1] != ui.Hex("#ff3322") {
+	if theme.Background != mygostyle.Hex("#112233") || theme.Foreground != mygostyle.Hex("#eeddcc") || theme.Palette[1] != mygostyle.Hex("#ff3322") {
 		t.Fatalf("主题颜色与自定义文件不一致：%+v", theme)
 	}
 	dir, err := localThemesDirectory()
@@ -227,7 +228,7 @@ func TestSettingsView(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到字号数字输入框")
 	}
-	tt.ClickAt(input.X+20, input.Y+input.H/2)
+	tt.ClickAt(ui.Point{X: input.X + 20, Y: input.Y + input.H/2})
 	tt.Command("selectAll")
 	tt.Type("15.4")
 	click("Increase")
@@ -286,8 +287,9 @@ func TestThemeGalleryScroll(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	tt.Frame()
 	if rect, ok := tt.Find("Theme 09"); !ok || rect.W <= 0 || rect.H <= 0 || rect.X+rect.W/2 >= 900 {
-		t.Fatalf("横向翻动后应显示后续预览，当前偏移为 %v", v.shelves[lightMode].X)
+		t.Fatalf("横向翻动后应显示后续预览，当前偏移为 %v，位置 %v，找到 %v", v.shelves[lightMode].X(), rect, ok)
 	}
 }
 
@@ -299,7 +301,7 @@ func TestBackgroundSettings(t *testing.T) {
 	t.Cleanup(func() { prefs = before })
 	prefs = settings{Opacity: 0.75}
 	v := newSettingsView(&App{settingsLocale: "zh-Hans"})
-	tt := ui.NewTester(func(c *ui.Context) { v.showBackgroundSettings(c, applyWindowTheme(c)) }, 430, 160)
+	tt := ui.NewTester(func() { v.showBackgroundSettings(applyWindowTheme()) }, 430, 160)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyLeft)
 	if prefs.Opacity != 0.74 {
@@ -344,8 +346,9 @@ func TestPaneHeaderFollowsTerminalFont(t *testing.T) {
 	a := &App{}
 	pane := &Pane{info: rex.SessionInfo{Shell: "iiiiiiii"}, startDir: filepath.FromSlash("work/project")}
 	tab := &Tab{Focus: pane}
-	tt := ui.NewTester(func(c *ui.Context) {
-		a.paneHeader(c, applyWindowTheme(c), tab, pane, true, false)
+	tt := ui.NewTester(func() {
+		a.revision = ui.NewSignal(0)
+		renderOnChange(a.revision, func() { a.paneHeader(applyWindowTheme(), tab, pane, true, ui.NewSignal(false)) })
 	}, 900, 140)
 	name, detail := pane.label()
 	titleBefore, _ := tt.Find(name)
@@ -384,12 +387,13 @@ func TestTerminalVisibilitySettings(t *testing.T) {
 	clickIn := func(section int, label string) {
 		t.Helper()
 		form.section = section
+		form.refresh()
 		tt.Frame()
 		rect, ok := tt.Find(label)
 		if !ok {
 			t.Fatalf("找不到开关 %q", label)
 		}
-		tt.ClickAt(640-settingsContentInset-18, rect.Y+rect.H/2)
+		tt.ClickAt(ui.Point{X: 640 - settingsContentInset - 18, Y: rect.Y + rect.H/2})
 	}
 	name, dir := pane.label()
 	if !main.HasText(name) || !main.HasText(dir) || !main.HasText("Command Palette") {
@@ -496,7 +500,7 @@ func TestVerticalTabLayout(t *testing.T) {
 	if !ok {
 		t.Fatalf("找不到垂直标签页开关 %q", form.text.verticalTabs)
 	}
-	tt.ClickAt(640-settingsContentInset-18, rect.Y+rect.H/2)
+	tt.ClickAt(ui.Point{X: 640 - settingsContentInset - 18, Y: rect.Y + rect.H/2})
 	path, _ := settingsPath()
 	saved, err := readSettings(path, "")
 	if err != nil || !saved.VerticalTabs {
@@ -513,7 +517,7 @@ func TestVerticalTabLayout(t *testing.T) {
 	if tab1.Focus.bounds.X <= v1.X+v1.W {
 		t.Fatalf("窗格应位于左侧垂直标签栏右侧：标签 %v，窗格 %v", v1, tab1.Focus.bounds)
 	}
-	main.ClickAt(v2.X+v2.W/2, v2.Y+v2.H/2)
+	main.ClickAt(ui.Point{X: v2.X + v2.W/2, Y: v2.Y + v2.H/2})
 	if a.active != 1 {
 		t.Fatalf("点击垂直标签页后应切换到对应标签，当前 active=%d", a.active)
 	}
@@ -521,11 +525,13 @@ func TestVerticalTabLayout(t *testing.T) {
 	// 验证垂直标签页重命名输入框正常渲染且高度完整。
 	a.renaming = tab2
 	a.renameText = "22"
+	a.refresh()
 	main.Frame()
 	if inputRect, ok := main.Find("Rename Tab"); !ok || inputRect.H < 24 || inputRect.W <= 0 {
 		t.Fatalf("垂直标签页重命名输入框渲染异常：%v", inputRect)
 	}
 	a.renaming = nil
+	a.refresh()
 	main.Frame()
 
 	// 点击顶栏侧边栏图标，可隐藏和重新显示左侧垂直标签页。
@@ -761,8 +767,9 @@ func TestInterfaceSizeSettings(t *testing.T) {
 		t.Fatalf("缩放后的字号为 %v，期望 %v", got, want)
 	}
 	var themed float32
-	themeTester := ui.NewTester(func(c *ui.Context) {
-		applyWindowTheme(c)
+	themeTester := ui.NewTester(func() {
+		c := ui.Current()
+		applyWindowTheme()
 		themed = c.Theme().FontSize
 	}, 300, 100)
 	themeTester.Frame()
@@ -800,25 +807,25 @@ func TestLanguageDropdownSettings(t *testing.T) {
 }
 
 func TestDarkDefaultThemeIsDracula(t *testing.T) {
-	want := map[string]ui.Color{
-		"background":   ui.Hex("#282a36"),
-		"foreground":   ui.Hex("#f8f8f2"),
-		"cursor":       ui.Hex("#f8f8f2"),
-		"cursor text":  ui.Hex("#282a36"),
-		"selection":    ui.Hex("#44475a"),
-		"sel text":     ui.Hex("#ffffff"),
-		"black":        ui.Hex("#21222c"),
-		"red":          ui.Hex("#ff5555"),
-		"green":        ui.Hex("#50fa7b"),
-		"yellow":       ui.Hex("#f1fa8c"),
-		"blue":         ui.Hex("#bd93f9"),
-		"magenta":      ui.Hex("#ff79c6"),
-		"cyan":         ui.Hex("#8be9fd"),
-		"white":        ui.Hex("#f8f8f2"),
-		"bright blue":  ui.Hex("#d6acff"),
-		"bright white": ui.Hex("#ffffff"),
+	want := map[string]mygostyle.Color{
+		"background":   mygostyle.Hex("#282a36"),
+		"foreground":   mygostyle.Hex("#f8f8f2"),
+		"cursor":       mygostyle.Hex("#f8f8f2"),
+		"cursor text":  mygostyle.Hex("#282a36"),
+		"selection":    mygostyle.Hex("#44475a"),
+		"sel text":     mygostyle.Hex("#ffffff"),
+		"black":        mygostyle.Hex("#21222c"),
+		"red":          mygostyle.Hex("#ff5555"),
+		"green":        mygostyle.Hex("#50fa7b"),
+		"yellow":       mygostyle.Hex("#f1fa8c"),
+		"blue":         mygostyle.Hex("#bd93f9"),
+		"magenta":      mygostyle.Hex("#ff79c6"),
+		"cyan":         mygostyle.Hex("#8be9fd"),
+		"white":        mygostyle.Hex("#f8f8f2"),
+		"bright blue":  mygostyle.Hex("#d6acff"),
+		"bright white": mygostyle.Hex("#ffffff"),
 	}
-	got := map[string]ui.Color{
+	got := map[string]mygostyle.Color{
 		"background":   darkTerm.Background,
 		"foreground":   darkTerm.Foreground,
 		"cursor":       darkTerm.Cursor,
