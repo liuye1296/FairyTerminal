@@ -9,7 +9,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 )
@@ -245,7 +244,7 @@ func (s *Stream) attach() {
 		if _, err = conn.Write(append(b, '\n')); err == nil {
 			var filtered bool
 			filtered, err = readOK(conn)
-			if err == nil && runtime.GOOS == "windows" && !filtered {
+			if err == nil && filterConPTYOutput && !filtered {
 				conn = &conptyConn{Conn: conn}
 			}
 		}

@@ -224,13 +224,18 @@ func sessionEnv(id string, extra []string) []string {
 	return env
 }
 
+// #14：暂时让 MyGo 原生处理 Kitty 键盘协商和终端颜色查询。
+// 实时输出、重连快照、握手和旧服务端回退必须一起切换。
+// const filterConPTYOutput = runtime.GOOS == "windows"
+const filterConPTYOutput = false
+
 func (s *session) read() {
 	buf := make([]byte, 64<<10)
 	var filter conptyFilter
 	for {
 		n, err := s.p.read(buf)
 		data := buf[:n]
-		if runtime.GOOS == "windows" {
+		if filterConPTYOutput {
 			data = filter.feed(data, err != nil)
 		}
 		if len(data) > 0 {
@@ -273,7 +278,7 @@ func (s *session) read() {
 // 快照会重新生成终端模式。单独过滤，避免和实时流中未收齐的序列拼接。
 func (s *session) snapshot() []byte {
 	snap := s.vt.Snapshot()
-	if runtime.GOOS == "windows" {
+	if filterConPTYOutput {
 		var filter conptyFilter
 		return filter.feed(snap, true)
 	}

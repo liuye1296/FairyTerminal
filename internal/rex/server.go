@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -165,7 +164,7 @@ func (s *Server) handle(conn net.Conn) {
 			return
 		}
 		applog.Debugf("rex: session %s attached (%dx%d)", a.SID, a.Cols, a.Rows)
-		if runtime.GOOS == "windows" {
+		if filterConPTYOutput {
 			conn.Write([]byte(`{"ok":true,"conptyFiltered":true}` + "\n"))
 		} else {
 			conn.Write([]byte(`{"ok":true}` + "\n"))
