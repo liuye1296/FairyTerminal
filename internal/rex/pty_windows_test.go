@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -81,5 +82,36 @@ func ctrlCServer(t *testing.T) {
 	p.write([]byte{3}) // Ctrl-C
 	if !waitFor("interrupted") {
 		t.Fatalf("Ctrl-C did not interrupt the program: %q", out.String())
+	}
+}
+
+func TestConPTYBackend(t *testing.T) {
+	if got := packCoord(coord(120, 40)); got != 40<<16|120 {
+		t.Fatalf("控制台尺寸编码错误：%x", got)
+	}
+	system := &pty{}
+	bundled := &pty{api: &conptyAPI{}}
+	if !system.filterColors() || bundled.filterColors() {
+		t.Fatal("系统控制台应过滤颜色查询，随包控制台应透传")
+	}
+
+	realDir := filepath.Join(t.TempDir(), "real")
+	linkDir := filepath.Join(t.TempDir(), "link")
+	if err := os.MkdirAll(realDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(linkDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	realExe := filepath.Join(realDir, "FairyTerminal.exe")
+	if err := os.WriteFile(realExe, []byte("stub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	linkExe := filepath.Join(linkDir, "FairyTerminal.exe")
+	if err := os.Symlink(realExe, linkExe); err == nil {
+		want, _ := filepath.EvalSymlinks(realDir)
+		if got := resolveExecutableDir(linkExe); got != want {
+			t.Fatalf("符号链接目录解析错误：得到 %q，期望 %q", got, want)
+		}
 	}
 }

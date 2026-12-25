@@ -22,6 +22,7 @@ var (
 // pty is a pseudo console (ConPTY) and the process it runs.
 type pty struct {
 	mu      sync.Mutex
+	api     *conptyAPI     // 系统控制台使用空指针
 	console windows.Handle // 0 once closed
 	process windows.Handle // 0 once waited for
 	// in takes what is typed, and out has what the console shows.
@@ -43,8 +44,7 @@ func startPTY(path string, argv []string, dir string, env []string, cols, rows i
 		windows.CloseHandle(inW)
 		return nil, fmt.Errorf("pty: %w", err)
 	}
-	var console windows.Handle
-	err := windows.CreatePseudoConsole(coord(cols, rows), inR, outW, 0, &console)
+	console, api, err := createConsole(coord(cols, rows), inR, outW)
 	// The console has its own copies of its ends.
 	windows.CloseHandle(inR)
 	windows.CloseHandle(outW)
@@ -53,7 +53,7 @@ func startPTY(path string, argv []string, dir string, env []string, cols, rows i
 		windows.CloseHandle(outR)
 		return nil, fmt.Errorf("pty: CreatePseudoConsole: %w", err)
 	}
-	p := &pty{console: console, in: os.NewFile(uintptr(inW), "conpty-in"), out: os.NewFile(uintptr(outR), "conpty-out")}
+	p := &pty{api: api, console: console, in: os.NewFile(uintptr(inW), "conpty-in"), out: os.NewFile(uintptr(outR), "conpty-out")}
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		dir, _ = os.UserHomeDir()
 	}
@@ -122,7 +122,7 @@ func (p *pty) close() error {
 	// Before Windows 11 24H2, ClosePseudoConsole waits for its output to be
 	// read, which read goes on doing.
 	go func() {
-		windows.ClosePseudoConsole(console)
+		p.api.closeConsole(console)
 		p.out.Close()
 	}()
 	return nil
@@ -134,8 +134,10 @@ func (p *pty) resize(cols, rows int) error {
 	if p.console == 0 {
 		return os.ErrClosed
 	}
-	return windows.ResizePseudoConsole(p.console, coord(cols, rows))
+	return p.api.resizeConsole(p.console, coord(cols, rows))
 }
+
+func (p *pty) filterColors() bool { return p.api == nil }
 
 func (p *pty) pid() int { return p.processID }
 

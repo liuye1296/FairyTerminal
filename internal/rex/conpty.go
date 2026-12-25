@@ -8,15 +8,13 @@ import (
 	"sync"
 )
 
-// 只匹配键盘协议控制和单项颜色查询。保留普通 CSI u、设备属性、
-// 光标位置报告、颜色设置和其他程序的控制序列。
-var conptyUnsupported = regexp.MustCompile(`^\x1b(?:\[(?:[>=][0-9]{1,3}(?:;[0-9]{1,3})?u|<[0-9]{0,3}u|\?u|>4;2m)|\](?:10|11|4;[0-9]{1,3});\?(?:\x07|\x1b\\))`)
+// 旧系统只过滤单项颜色查询，保留键盘协商、颜色设置和其他控制序列。
+var conptyUnsupported = regexp.MustCompile(`^\x1b\](?:10|11|4;[0-9]{1,3});\?(?:\x07|\x1b\\)`)
 
 // ConPTY 的一次读取可能停在控制序列中间。只暂存可能匹配的短前缀，
 // 对普通输出直接复用读取缓冲区，避免缓存长标题、图片等内容。
 type conptyFilter struct {
-	pending           []byte
-	keyboardRequested bool
+	pending []byte
 }
 
 func (f *conptyFilter) feed(data []byte, final bool) []byte {
@@ -32,16 +30,8 @@ func (f *conptyFilter) feed(data []byte, final bool) []byte {
 		}
 		out = append(out, data[:i]...)
 		data = data[i:]
-		if len(data) >= 3 && (data[1] == '[' && strings.ContainsRune(">=<?", rune(data[2])) ||
-			data[1] == ']' && (data[2] == '1' || data[2] == '4')) {
+		if len(data) >= 3 && data[1] == ']' && (data[2] == '1' || data[2] == '4') {
 			if match := conptyUnsupported.Find(data); match != nil {
-				// 只在 Kitty 协商期间跳过 pi 的备用键盘模式。
-				if bytes.Equal(match, []byte("\x1b[>4;2m")) && !f.keyboardRequested {
-					out = append(out, match...)
-				}
-				if match[len(match)-1] == 'u' && match[2] != '?' {
-					f.keyboardRequested = match[2] != '<'
-				}
 				data = data[len(match):]
 				continue
 			}
@@ -56,7 +46,7 @@ func (f *conptyFilter) feed(data []byte, final bool) []byte {
 	return out
 }
 
-var conptyPrefix = regexp.MustCompile(`^\x1b(?:\[[>=<?]?[0-9;]*|\](?:1[01]?|4)?[0-9;]*\??\x1b?)?$`)
+var conptyPrefix = regexp.MustCompile(`^\x1b(?:\](?:1[01]?|4)?[0-9;]*\??\x1b?)?$`)
 
 // Windows 隐藏光标时可能不转发最后一次定位。让 pi 默认显示硬件光标，
 // 并将该选项传给 WSL。保留用户的显式配置和已有的传递选项。
@@ -138,4 +128,102 @@ func (c *conptyConn) Read(p []byte) (int, error) {
 		return n, nil
 	}
 	return 0, c.lastErr
+}
+
+const win32InputEnable = "\x1b[?9001h"
+
+type conptyResetState uint8
+
+const (
+	risGround    conptyResetState = iota // 普通文本
+	risEscape                            // 收到 ESC
+	risCSI                               // 收到 ESC [
+	risString                            // 处于 DCS、SOS、PM 或 APC 控制串内
+	risStringEsc                         // 控制串内收到 ESC
+	risOSC                               // 处于 OSC 控制串内
+	risOSCEsc                            // OSC 内收到 ESC
+)
+
+// conptyResetTracker 在实时输出出现终端硬重置（RIS, ESC c）后补发 ?9001h，
+// 避免运行中执行 reset 导致客户端退出 Win32 输入模式。状态转移与 MyGo
+// 终端插件的 win32InputMode 保持一致，跳过控制串内部的字节且正常输出零分配。
+type conptyResetTracker struct {
+	state conptyResetState
+}
+
+func (t *conptyResetTracker) feed(data []byte) []byte {
+	const can, sub, bel = 0x18, 0x1a, 0x07
+	var out []byte
+	copied := 0
+	for i := 0; i < len(data); {
+		if t.state == risGround {
+			rel := bytes.IndexByte(data[i:], 0x1b)
+			if rel < 0 {
+				break
+			}
+			i += rel
+		}
+		b := data[i]
+		i++
+		switch t.state {
+		case risGround:
+			if b == 0x1b {
+				t.state = risEscape
+			}
+		case risEscape:
+			t.state = risGround
+			switch b {
+			case 0x1b:
+				t.state = risEscape
+			case '[':
+				t.state = risCSI
+			case 'P', 'X', '^', '_':
+				t.state = risString
+			case ']':
+				t.state = risOSC
+			case 'c':
+				if out == nil {
+					out = make([]byte, 0, len(data)+len(win32InputEnable))
+				}
+				out = append(out, data[copied:i]...)
+				out = append(out, win32InputEnable...)
+				copied = i
+			}
+		case risCSI:
+			switch {
+			case b == 0x1b:
+				t.state = risEscape
+			case b == can || b == sub || (b >= 0x40 && b <= 0x7e):
+				t.state = risGround
+			}
+		case risString, risOSC:
+			switch {
+			case b == can || b == sub || (t.state == risOSC && b == bel):
+				t.state = risGround
+			case b == 0x1b:
+				t.state++ // risStringEsc, risOSCEsc
+			}
+		case risStringEsc, risOSCEsc:
+			switch {
+			case b == '\\' || b == can || b == sub || (t.state == risOSCEsc && b == bel):
+				t.state = risGround
+			case b != 0x1b:
+				t.state-- // 回到控制串内
+			}
+		}
+	}
+	if out == nil {
+		return data
+	}
+	return append(out, data[copied:]...)
+}
+
+// 连接、重连和缩放都需要恢复 Win32 输入模式。放在快照末尾，
+// 避免快照中的终端重置序列再次关闭该模式。
+func conptySnapshot(snap []byte, filterColors bool) []byte {
+	if filterColors {
+		var filter conptyFilter
+		snap = filter.feed(snap, true)
+	}
+	return append(snap, win32InputEnable...)
 }

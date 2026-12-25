@@ -164,10 +164,10 @@ func (s *Server) handle(conn net.Conn) {
 			return
 		}
 		applog.Debugf("rex: session %s attached (%dx%d)", a.SID, a.Cols, a.Rows)
-		if filterConPTYOutput {
+		if ss.p.filterColors() {
 			conn.Write([]byte(`{"ok":true,"conptyFiltered":true}` + "\n"))
 		} else {
-			conn.Write([]byte(`{"ok":true}` + "\n"))
+			conn.Write([]byte(`{"ok":true,"conptyFiltered":false}` + "\n"))
 		}
 		// What the reader buffered past the first line is input.
 		if n := r.Buffered(); n > 0 {

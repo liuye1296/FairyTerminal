@@ -4,12 +4,12 @@
 
 | 项目 | 当前情况 |
 | --- | --- |
-| 最近更新 | 2026-12-24，14 · #14 Windows 交叉编译通过 |
+| 最近更新 | 2026-12-25，06、11、14 · #14 审查补强完成（日志、软链接解析、实时重置恢复与报告归档），待实机验收 |
 | 代码基线 | `main` 的 `d7ee814`，最近正式版标签为 `v0.2.1` |
 | 当前依赖 | `github.com/egoist/mygo v1.0.0-beta.15` |
 | 首轮目标 | 在 `beta` 分支固定 `v1.0.0-beta.15`，计划发布 `v0.3.0-beta.1` |
-| 当前阻塞 | Windows 和 WSL 原生输入及颜色查询待实测，详见 #14 |
-| 下一步 | 在 Windows 新启动开发版，检查 pi 方向键、颜色查询及重连 |
+| 当前阻塞 | 当前实现尚未在 Windows 和 WSL 实机复测 |
+| 下一步 | 若需包含本次补强先重打 Windows 测试包，实机验证 pi 输入、颜色、缩放、重置、同一程序重连及两种回退日志 |
 
 接手时先执行以下只读检查，核对文档与代码是否一致。
 
@@ -331,3 +331,47 @@ go test -run '^$' -bench 'Benchmark(PetFourWindows|ApplyUnchanged|TabAttention)$
 ### 2026-12-24 · 14 · #14 Windows 交叉编译通过
 
 - Windows amd64 和 arm64 的 go build 均通过。Windows 和 WSL 实测待补，确保使用本次构建的服务端，旧服务端可能仍会过滤输出。未打包或打标签。
+
+### 2026-12-25 · 06、11 · #14 Windows 报告审阅（部分完成）
+
+- 家中报告记录了基线方向键失效和颜色乱码。随包新版 ConPTY 配合快照补发 9001 后，Windows 11 build 22000 x64 与 WSL2 的 pi 方向键、颜色、输入法和同一程序重连均通过。本机仅核对源码，未复测 Windows。
+- 报告示例按 DLL 能否加载决定全局过滤，创建失败回退系统时可能漏过滤。需按会话实际来源核查实时输出、快照和服务端握手。客户端 Resize 也可提前连接，400 毫秒定时器不保证固定等待。
+- 当前 beta 为 f2d4bcd，仅本进度文档修改和根目录未跟踪报告，未启动后台任务。下一步取得对应改动并验证上述回退，06、11 保持未完成。
+
+### 2026-12-25 · 06 · #14 随包资源
+
+- 从[微软官方发布包](https://github.com/microsoft/terminal/releases/download/v1.25.3551.0/Microsoft.Windows.Console.ConPTY.1.25.261221001.nupkg)提取 x64 和 arm64 的 conpty.dll 与对应架构子目录中的 OpenConsole.exe，许可证放在 resources/windows。包的 SHA-256 与发布清单一致，为 96fed34fb8bc8b48eca8b092ca5a11ea39235938ad92827490a108877dcff237。下一步接入会话创建和回退。
+
+### 2026-12-25 · 06 · #14 控制台与握手
+
+- 接入随包控制台，创建失败使用系统接口，按会话决定实时输出和快照的颜色过滤，握手区分显式关闭与旧服务端。快照补发 9001。离线编辑脚本首次因缓存锁无权限失败，获准后已完成。下一步调整过滤器与测试，尚未编译。
+
+### 2026-12-25 · 11 · #14 过滤器与首次验证
+
+- 删除键盘过滤，更新逐字节、握手及旧服务端测试。沙箱内 go test -count=1 ./internal/rex/... 因本地套接字 bind: operation not permitted 失败，已改为沙箱外全量测试。下一步检查双架构构建。
+
+### 2026-12-25 · 11、14 · #14 本机测试与首次构建
+
+- 沙箱外 go test -count=1 ./... 全量通过。MyGo 跳过安装器构建，amd64 已含对应资源，arm64 在下载 ghostty-vt.dll 时因缓存目录 operation not permitted 失败，正在沙箱外重试。
+
+### 2026-12-25 · 14 · #14 双架构资源核验
+
+- MyGo 重试成功。两个输出目录的 DLL、OpenConsole.exe 和许可证均与源文件一致。MyGo 的输入模式跟踪器遇到终端重置会清空 9001，下一步将模式放在快照末尾并补测。
+
+### 2026-12-25 · 11、14 · #14 快照回归
+
+- 将 9001 放在快照末尾。新增重置、键盘协商和两种颜色策略的快照测试，以及 Windows 尺寸编码和会话来源测试。本机全量再次通过。最终构建时 arm64 写入 Go 缓存遇到 operation not permitted，已在沙箱外重试应用和测试程序交叉编译。
+
+### 2026-12-25 · 06、11、14 · #14 测试包就绪，待实机验收
+
+- 最终 MyGo 双架构构建和两个架构的 go test -c ./internal/rex 均通过。已逐字节核对随包文件，/private/tmp/fairy-conpty-check 下两份测试压缩包通过完整性检查。未执行 Windows 测试程序，未生成安装器、签名更新或发布。
+- beta 基线 f2d4bcd，未提交 internal/rex 代码与测试、resources/windows* 资源和本进度文档。根目录原报告仍未跟踪，无运行中任务。06、11、14 仍待验收。下一步在独立测试环境完整解压，启动 FairyTerminal.exe，按接手位置复测。验证回退时每种场景都需重新启动服务端。
+
+### 2026-12-25 · 06、11 · #14 审查补强与报告归档
+
+- 根据代码审查补充三项保护并归档报告（旧服务端未发 `9001` 的极端重连场景按约定不做额外兼容，重连新服务端即可恢复）：
+  1. `internal/rex/conpty_dll_windows.go` 解析可执行文件符号链接后再定位随包目录，补充随包启用、未找到组件及创建失败回退系统 ConPTY（含 HRESULT）的分级日志。
+  2. `internal/rex/conpty.go` 与 `internal/rex/session.go` 新增 `conptyResetTracker`，在 Windows 实时输出流出现终端硬重置（RIS `\x1bc`，跳过 OSC/DCS/APC 控制串内部字节）后自动补发 `\x1b[?9001h`。
+  3. 补齐 `conptyResetTracker` 分块、逐字节与共享缓冲区边界单测，以及 `resolveExecutableDir` 软链接单测；将根目录早期排查报告移至 `docs/mygo-v1-windows-test-report.md` 并加归档提示。
+- 验证：`git diff --check`、本机与 Windows amd64/arm64 `go vet`、Windows 双架构 `go test -c ./internal/rex` 均通过；沙箱外 `go test -count=1 ./...` 全量通过。
+- 提交与推送：基于 `f2d4bcd` 一并提交 `internal/rex` 代码与测试、`resources/windows*` 双架构随包资源、`docs/mygo-v1-windows-test-report.md` 归档报告及本进度文档，仅推送 `beta` 分支，不打标签、不发布。此前 `/private/tmp/fairy-conpty-check` 中的测试包尚未包含本次补强，可在 Windows 侧拉取最新 `beta` 构建或重新打包后实机验收。

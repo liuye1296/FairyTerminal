@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -242,9 +243,9 @@ func (s *Stream) attach() {
 	if err == nil {
 		b, _ := json.Marshal(Attach{Op: "attach", SID: s.sid, Cols: cols, Rows: rows})
 		if _, err = conn.Write(append(b, '\n')); err == nil {
-			var filtered bool
-			filtered, err = readOK(conn)
-			if err == nil && filterConPTYOutput && !filtered {
+			var legacy bool
+			legacy, err = readOK(conn)
+			if err == nil && runtime.GOOS == "windows" && legacy {
 				conn = &conptyConn{Conn: conn}
 			}
 		}
@@ -300,7 +301,7 @@ func readOK(conn io.Reader) (bool, error) {
 		}
 	}
 	var res struct {
-		Filtered bool   `json:"conptyFiltered"`
+		Filtered *bool  `json:"conptyFiltered"`
 		OK       bool   `json:"ok"`
 		Error    string `json:"error"`
 	}
@@ -310,7 +311,8 @@ func readOK(conn io.Reader) (bool, error) {
 	if !res.OK {
 		return false, errors.New(res.Error)
 	}
-	return res.Filtered, nil
+	// 新服务端显式声明是否过滤。只有旧服务端缺少该字段。
+	return res.Filtered == nil, nil
 }
 
 func (s *Stream) wait() (net.Conn, error) {

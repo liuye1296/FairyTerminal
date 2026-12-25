@@ -137,3 +137,5 @@ func shellCommand(cmd []string) (path string, argv []string, name string, err er
 
 // processAlive reports whether a process runs.
 func processAlive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+
+func (p *pty) filterColors() bool { return false }
