@@ -1,0 +1,2 @@
+# 关闭空白问题单入口，强制提报人从预设的规范模板中选择
+blank_issues_enabled: false

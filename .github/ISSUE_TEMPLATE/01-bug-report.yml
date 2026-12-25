@@ -1,0 +1,57 @@
+# 故障反馈模板：自动预填 fix: 标题前缀
+name: "🐛 故障反馈 / Bug Report (fix:)"
+description: "反馈程序崩溃、功能异常或显示错误 / Report a crash, broken feature, or visual glitch"
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 📌 标题规范 / Title Rule
+        请保留标题开头的 **`fix: `** 前缀，并用一句话概括问题。
+        Please keep the **`fix: `** prefix in the title and summarize the issue in one sentence.
+        - ✅ 示例 / Good: `fix: macOS 下关闭分屏时闪退` / `fix: crash when closing split pane on macOS`
+        - ❌ 避免 / Bad: `有问题` / `Something is broken`
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "发生了什么问题？ / What happened?"
+      description: "请描述遇到的异常现象，最好直接粘贴截图或报错日志 / Describe the bug clearly. Screenshots or error logs help a lot."
+      placeholder: "例如：打开两个分屏后按快捷键关闭，窗口直接卡死... / e.g. Window freezes after closing a split pane with shortcut..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "复现步骤 / Steps to Reproduce"
+      description: "怎么操作能再次触发这个问题？（选填） / How can we trigger this bug again? (Optional)"
+      placeholder: |
+        1. 打开软件 / Open FairyTerminal
+        2. 按快捷键向右分屏 / Split pane right
+        3. 点击关闭按钮后出现异常 / Click close and see the error
+    validations:
+      required: false
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: "操作系统 / Operating System"
+      options:
+        - "macOS (Apple Silicon / Intel)"
+        - "Windows (10 / 11)"
+        - "Linux (.deb - Debian / Ubuntu)"
+        - "Linux (.rpm - Fedora / RHEL)"
+        - "Linux (tar.gz / Other)"
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: "软件版本 / App Version"
+      description: "可在「设置 -> 通用」或安装包文件名中查看（选填） / Check in Settings -> General or installer filename (Optional)"
+      placeholder: "例如 / e.g. v0.2.0"
+    validations:
+      required: false
