@@ -1,0 +1,40 @@
+# 新功能建议模板：自动预填 feat: 标题前缀
+name: "✨ 新功能建议 / Feature Request (feat:)"
+description: "建议增加一个目前还没有的新功能 / Suggest a brand-new feature or capability"
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 📌 标题规范 / Title Rule
+        请保留标题开头的 **`feat: `** 前缀，并用一句话说明想加什么新功能。
+        Please keep the **`feat: `** prefix in the title and summarize the new feature in one sentence.
+        - ✅ 示例 / Good: `feat: 支持右键固定标签页` / `feat: support pinning tabs from context menu`
+        - ❌ 避免 / Bad: `加个功能` / `New feature idea`
+
+  - type: textarea
+    id: background
+    attributes:
+      label: "遇到了什么痛点或使用场景？ / Problem or Use Case"
+      description: "说说您在什么情况下需要这个功能 / Tell us why this feature would be useful."
+      placeholder: "例如：平时同时开十几个终端标签时，找某一个重要窗口很费劲... / e.g. When opening 10+ tabs, finding an important session takes too long..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "希望它怎么工作？ / Proposed Solution"
+      description: "描述您心目中的功能效果或操作方式 / Describe how you'd like this feature to work."
+      placeholder: "例如：希望在标签右键菜单里加一个「固定标签」选项，固定后排在最左侧... / e.g. Add a 'Pin Tab' item in the tab context menu to keep it on the far left..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: "补充参考或截图 / Additional Context"
+      description: "其他软件的参考截图或补充说明（选填） / Reference screenshots or extra notes (Optional)"
+    validations:
+      required: false

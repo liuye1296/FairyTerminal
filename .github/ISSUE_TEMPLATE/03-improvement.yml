@@ -1,0 +1,43 @@
+# 体验与性能优化模板：自动预填 perf: 标题前缀
+name: "⚡ 体验与性能优化 / Improvement (perf:)"
+description: "功能没坏，但希望运行更快、操作更顺手或外观更好看 / Make existing features faster, smoother, or better looking"
+title: "perf: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 📌 标题规范 / Title Rule
+        请保留标题开头的 **`perf: `** 前缀，并用一句话说明想优化哪里。
+        Please keep the **`perf: `** prefix in the title and summarize the improvement in one sentence.
+        - ✅ 示例 / Good: `perf: 提升大量日志快速滚动时的流畅度` / `perf: improve scrolling smoothness on heavy log output`
+        - ❌ 避免 / Bad: `优化一下` / `Make it better`
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: "优化方向 / Category"
+      options:
+        - "速度与内存占用 / Performance & Memory"
+        - "操作与快捷键体验 / Interaction & Shortcuts"
+        - "界面外观与主题 / UI & Themes"
+        - "桌宠与通知提示 / Desktop Pet & Notifications"
+        - "其他 / Other"
+    validations:
+      required: true
+
+  - type: textarea
+    id: current
+    attributes:
+      label: "现在哪里不够顺手或不够快？ / Current Experience"
+      description: "描述目前让您觉得卡顿、别扭或可以改进的细节 / Describe what feels slow, clunky, or rough right now."
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: "希望能优化成什么样？ / Expected Improvement"
+      description: "说说改进后的理想效果 / Describe what the improved experience should feel like."
+    validations:
+      required: true
